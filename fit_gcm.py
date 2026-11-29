@@ -789,13 +789,13 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
         ax.grid(True, color="#E5E7EB", linewidth=0.6, zorder=0)
         ax.plot([0.0, 1.0], [0.0, 1.0], color="#374151", linestyle="--", linewidth=1.1, zorder=1)
 
-        # 1,080 incorrect-category confusion cells (uniform subtle slate dots underneath)
+        # 1,080 incorrect-category confusion cells (uniform darker gray dots underneath)
         ax.scatter(
             pred_probs[incorrect_mask],
             probs[incorrect_mask],
             s=10,
-            color="#64748B",
-            alpha=0.35,
+            color="#374151",
+            alpha=0.50,
             edgecolors="none",
             zorder=2,
             rasterized=False,
@@ -858,7 +858,7 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
     legend_handles.append(
         plt.Line2D(
             [], [], marker="o", linestyle="none", markersize=4.5,
-            markerfacecolor="#64748B", markeredgecolor="none", alpha=0.6,
+            markerfacecolor="#374151", markeredgecolor="none", alpha=0.75,
             label="Incorrect-category cells",
         )
     )
@@ -871,7 +871,7 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
     fig.legend(
         handles=legend_handles,
         loc="lower center",
-        bbox_to_anchor=(0.5, -0.01),
+        bbox_to_anchor=(0.5, 0.0),
         ncol=6,
         frameon=True,
         facecolor="#F9FAFB",
@@ -879,11 +879,9 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
         fontsize=8.8,
         columnspacing=1.1,
         handletextpad=0.45,
-        title="True-category cells (10 igneous rock categories) and confusion cells",
-        title_fontsize=9.2,
     )
 
-    fig.subplots_adjust(left=0.06, right=0.99, top=0.94, bottom=0.14, wspace=0.12, hspace=0.20)
+    fig.subplots_adjust(left=0.06, right=0.99, top=0.94, bottom=0.12, wspace=0.12, hspace=0.20)
     out_stem = args.output_stem
     out_stem.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_stem.with_suffix(".png"), dpi=300, bbox_inches="tight", facecolor="white")
