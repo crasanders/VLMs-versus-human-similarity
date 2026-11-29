@@ -750,14 +750,22 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
     if not np.array_equal(true_cats[train_idx], train_cats_check):
         raise AssertionError("True category indices do not match traincoverage.dat category labels")
 
-    panels = [
-        ("Human ML-MDS", HUMAN_100_ML_MDS_PATH, False),
-        ("GPT-4o (encourage middle)", GPT4O_ENCOURAGE_ML_MDS_PATH, True),
-        ("Llama-4-Scout-109B/17B", LLAMA4_ML_MDS_PATH, True),
-        ("Qwen2.5-VL-72B", QWEN72B_ML_MDS_PATH, True),
-        ("Gemma-3-27B", GEMMA27B_ML_MDS_PATH, True),
-        ("CLIP (EVA02-E/14-plus)", CLIP_EVA_ML_MDS_PATH, True),
-    ]
+    if args.panel_set == "self-rot":
+        panels = [
+            ("GPT-4o (encourage middle, self-rotated)", Path("data/MDS Solutions/ml_encourage_8d_rotated_onto_gpt4o7.txt"), False),
+            ("GPT-4o (baseline, self-rotated)", Path("data/MDS Solutions/ml_baseline_8d_rotated_onto_gpt4o7.txt"), False),
+        ]
+        nrows, ncols, figsize = 1, 2, (8.8, 4.7)
+    else:
+        panels = [
+            ("Human ML-MDS", HUMAN_100_ML_MDS_PATH, False),
+            ("GPT-4o (encourage middle)", GPT4O_ENCOURAGE_ML_MDS_PATH, True),
+            ("Llama-4-Scout-109B/17B", LLAMA4_ML_MDS_PATH, True),
+            ("Qwen2.5-VL-72B", QWEN72B_ML_MDS_PATH, True),
+            ("Gemma-3-27B", GEMMA27B_ML_MDS_PATH, True),
+            ("CLIP (EVA02-E/14-plus)", CLIP_EVA_ML_MDS_PATH, True),
+        ]
+        nrows, ncols, figsize = 2, 3, (12.2, 8.2)
 
     # Perceptually balanced 10-category palette (no pale yellow, equal visual salience across all categories)
     cat_colors = [
@@ -774,7 +782,7 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
     ]
     cat_markers = ["o", "s", "^", "D", "v", "P", "X", "p", "h", "<"]
 
-    fig, axes = plt.subplots(2, 3, figsize=(12.2, 8.2), sharex=True, sharey=True, dpi=300)
+    fig, axes = plt.subplots(nrows, ncols, figsize=figsize, sharex=True, sharey=True, dpi=300, squeeze=False)
     fig.patch.set_facecolor("white")
 
     incorrect_mask = np.ones((N_IGNEOUS, N_CATEGORIES), dtype=bool)
@@ -855,7 +863,7 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
 
     for ax in axes[:, 0]:
         ax.set_ylabel("Observed Classification Probability", fontsize=10.5, color="#111827")
-    for ax in axes[1, :]:
+    for ax in axes[-1, :]:
         ax.set_xlabel("Predicted Classification Probability", fontsize=10.5, color="#111827")
 
     # Single shared legend below the 2x3 grid
@@ -880,22 +888,28 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
             label="Perfect prediction (y = x)",
         )
     )
+    legend_ncol = 4 if args.panel_set == "self-rot" else 6
     fig.legend(
         handles=legend_handles,
         loc="lower center",
-        bbox_to_anchor=(0.5, 0.0),
-        ncol=6,
+        bbox_to_anchor=(0.5, -0.02 if args.panel_set == "self-rot" else 0.0),
+        ncol=legend_ncol,
         frameon=True,
         facecolor="#F9FAFB",
         edgecolor="#E5E7EB",
-        fontsize=8.8,
+        fontsize=8.6 if args.panel_set == "self-rot" else 8.8,
         columnspacing=1.1,
         handletextpad=0.45,
     )
 
-    fig.subplots_adjust(left=0.06, right=0.99, top=0.94, bottom=0.12, wspace=0.12, hspace=0.20)
+    if args.panel_set == "self-rot":
+        fig.subplots_adjust(left=0.08, right=0.98, top=0.91, bottom=0.24, wspace=0.14)
+    else:
+        fig.subplots_adjust(left=0.06, right=0.99, top=0.94, bottom=0.12, wspace=0.12, hspace=0.20)
     if args.output_stem is not None:
         out_stem = args.output_stem
+    elif args.panel_set == "self-rot":
+        out_stem = Path("Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/gcm_scatterplots_gpt4o_selfrot_w8d")
     elif args.gcm_model == "core":
         out_stem = Path("Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/gcm_scatterplots_ml")
     else:
@@ -930,8 +944,9 @@ def parse_args() -> argparse.Namespace:
     p_sup.add_argument("--n-restarts", type=int, default=15)
     p_sup.add_argument("--seed", type=int, default=42)
 
-    p_f6 = sub.add_parser("fig6", help="Render reworked Figure 6 (Core) or Figure A4 (Weighted 8D) GCM scatterplots on 8D ML-MDS")
+    p_f6 = sub.add_parser("fig6", help="Render reworked Figure 6 (Core), Figure A4 (Weighted 8D), or self-rotated GPT-4o scatterplots")
     p_f6.add_argument("--gcm-model", choices=("core", "weighted8d"), default="core")
+    p_f6.add_argument("--panel-set", choices=("main", "self-rot"), default="main")
     p_f6.add_argument("--seed", type=int, default=42)
     p_f6.add_argument("--output-stem", type=Path, default=None)
     return parser.parse_args()
