@@ -43,6 +43,16 @@ ROCKS_TABLE_PATH = Path("data") / "360_rocks_table.csv"
 PUBLISHED_HUMAN_MDS_PATH = Path("rotated_mds_rocks360.txt")
 GPT4O_ENCOURAGE_MDS_PATH = Path("data") / "MDS Solutions" / "rotated_encourage_8d_onto_norm7.txt"
 GPT4O_BASELINE_MDS_PATH = Path("data") / "MDS Solutions" / "rotated_baseline_8d_onto_norm7.txt"
+GPT4O_ENCOURAGE_ARGMAX_INT_MDS_PATH = Path("data") / "MDS Solutions" / "nonmetric_argmax_int_encourage_8d_rotated.txt"
+GPT4O_BASELINE_ARGMAX_INT_MDS_PATH = Path("data") / "MDS Solutions" / "nonmetric_argmax_int_baseline_8d_rotated.txt"
+GPT4O_ENCOURAGE_ARGMAX_INT_ML_MDS_PATH = Path("data") / "MDS Solutions" / "ml_argmax_int_encourage_8d_rotated.txt"
+GPT4O_BASELINE_ARGMAX_INT_ML_MDS_PATH = Path("data") / "MDS Solutions" / "ml_argmax_int_baseline_8d_rotated.txt"
+HUMAN_100_NONMETRIC_BEST_MDS_PATH = (
+    Path("output") / "human_mds_subsampling" / "nonmetric" / "mds_solutions" / "mds_pct100_rep01.csv"
+)
+HUMAN_100_ML_MDS_PATH = (
+    Path("output") / "human_mds_subsampling" / "ml" / "mds_solutions" / "mds_pct100_rep00.csv"
+)
 GPT4O_ENCOURAGE_ML_MDS_PATH = Path("data") / "MDS Solutions" / "ml_encourage_8d_rotated.txt"
 GPT4O_BASELINE_ML_MDS_PATH = Path("data") / "MDS Solutions" / "ml_baseline_8d_rotated.txt"
 LLAMA4_ML_MDS_PATH = Path("data") / "MDS Solutions" / "ml_llama4_scout_8d_rotated.txt"
@@ -386,6 +396,64 @@ def compute_benchmarks(
         weighted = fit_weighted_8d_gcm(coords_120, probs, freqs, train_idx, m_cat, core_fit=core, seed=seed)
         rows.append({"model": label, "source": "recomputed", "mds_file": path.as_posix(), **core})
         rows.append({"model": label, "source": "recomputed", "mds_file": path.as_posix(), **weighted})
+
+    if HUMAN_100_NONMETRIC_BEST_MDS_PATH.exists():
+        h_df = pd.read_csv(HUMAN_100_NONMETRIC_BEST_MDS_PATH, index_col="Rock").iloc[:N_IGNEOUS]
+        h_coords_120 = h_df[[f"Dim {d + 1}" for d in range(N_DIMENSIONS)]].to_numpy(dtype=float)
+        h_core = fit_core_gcm(h_coords_120, probs, freqs, train_idx, m_cat)
+        h_weighted = fit_weighted_8d_gcm(h_coords_120, probs, freqs, train_idx, m_cat, core_fit=h_core, seed=seed)
+        rows.append(
+            {
+                "model": "Human MDS (100% nonmetric, lowest stress, rep01)",
+                "source": "recomputed_human_nonmetric",
+                "mds_file": HUMAN_100_NONMETRIC_BEST_MDS_PATH.as_posix(),
+                **h_core,
+            }
+        )
+        rows.append(
+            {
+                "model": "Human MDS (100% nonmetric, lowest stress, rep01)",
+                "source": "recomputed_human_nonmetric",
+                "mds_file": HUMAN_100_NONMETRIC_BEST_MDS_PATH.as_posix(),
+                **h_weighted,
+            }
+        )
+
+    if HUMAN_100_ML_MDS_PATH.exists():
+        hml_df = pd.read_csv(HUMAN_100_ML_MDS_PATH, index_col="Rock").iloc[:N_IGNEOUS]
+        hml_coords_120 = hml_df[[f"Dim {d + 1}" for d in range(N_DIMENSIONS)]].to_numpy(dtype=float)
+        hml_core = fit_core_gcm(hml_coords_120, probs, freqs, train_idx, m_cat)
+        hml_weighted = fit_weighted_8d_gcm(hml_coords_120, probs, freqs, train_idx, m_cat, core_fit=hml_core, seed=seed)
+        rows.append(
+            {
+                "model": "Human MDS (100% ML-MDS, 7-dim rotated)",
+                "source": "recomputed_human_ml",
+                "mds_file": HUMAN_100_ML_MDS_PATH.as_posix(),
+                **hml_core,
+            }
+        )
+        rows.append(
+            {
+                "model": "Human MDS (100% ML-MDS, 7-dim rotated)",
+                "source": "recomputed_human_ml",
+                "mds_file": HUMAN_100_ML_MDS_PATH.as_posix(),
+                **hml_weighted,
+            }
+        )
+
+    for label, path in [
+        ("GPT-4o (encourage middle, argmax-int nonmetric)", GPT4O_ENCOURAGE_ARGMAX_INT_MDS_PATH),
+        ("GPT-4o (baseline, argmax-int nonmetric)", GPT4O_BASELINE_ARGMAX_INT_MDS_PATH),
+        ("GPT-4o (encourage middle, argmax-int ML-MDS)", GPT4O_ENCOURAGE_ARGMAX_INT_ML_MDS_PATH),
+        ("GPT-4o (baseline, argmax-int ML-MDS)", GPT4O_BASELINE_ARGMAX_INT_ML_MDS_PATH),
+    ]:
+        if path.exists():
+            coords_120 = np.loadtxt(path)[:N_IGNEOUS]
+            core = fit_core_gcm(coords_120, probs, freqs, train_idx, m_cat)
+            weighted = fit_weighted_8d_gcm(coords_120, probs, freqs, train_idx, m_cat, core_fit=core, seed=seed)
+            src = "recomputed_argmax_int_ml" if "ML-MDS" in label else "recomputed_argmax_int"
+            rows.append({"model": label, "source": src, "mds_file": path.as_posix(), **core})
+            rows.append({"model": label, "source": src, "mds_file": path.as_posix(), **weighted})
 
     for label, path in [
         ("GPT-4o (encourage middle, ML-MDS)", GPT4O_ENCOURAGE_ML_MDS_PATH),
@@ -752,6 +820,153 @@ def generate_plots(fits_df: pd.DataFrame, bench_df: pd.DataFrame, plots_dir: Pat
         )
         fig.tight_layout(rect=(0, 0.14, 1, 0.94))
         save_fig(fig, plots_dir / "gcm_core_ml_zoom")
+
+    # 6. Core GCM: ML-MDS vs. Nonmetric SMACOF (all 7-normative-dim rotated): 1x2 panels
+    nm_core = core_df[core_df["mds_mode"] == "nonmetric"]
+    if not ml_core.empty and not nm_core.empty:
+        core_ref_specs = [
+            ("GPT-4o (encourage, ML-MDS)", "GPT-4o (encourage middle, ML-MDS)", GPT4O_COLOR, "--"),
+            ("Llama-4-Scout (nonmetric)", "Llama-4-Scout-109B/17B", LLAMA_COLOR, "-."),
+            ("Llama-4-Scout (ML-MDS)", "Llama-4-Scout-109B/17B (ML-MDS)", HUMAN_COLOR, ":"),
+            ("Qwen2.5-VL-72B (ML-MDS)", "Qwen2.5-VL-72B (ML-MDS)", QWEN_COLOR, (0, (5, 3))),
+        ]
+        fig, axes = plt.subplots(1, 2, figsize=(13.2, 5.7))
+        for ax, (col, ylabel, is_k, title) in zip(
+            axes,
+            [
+                ("BIC", "BIC (lower is better)", True, "A. Core GCM BIC"),
+                ("pct_var", "% Variance Accounted For (higher is better)", False, "B. Core GCM %Var"),
+            ],
+        ):
+            _plot_curve(ax, ml_core, col, ML_COLOR, "Subsampled Human (ML-MDS, 7-dim rotated)", rng_jitter, marker="D")
+            _plot_curve(ax, nm_core, col, NONMETRIC_COLOR, "Subsampled Human (Nonmetric SMACOF, 7-dim rotated)", rng_jitter, marker="s")
+            for lbl, key_name, col_ref, ls_ref in core_ref_specs:
+                if key_name in core_b.index:
+                    row = core_b.loc[key_name]
+                    ax.axhline(
+                        float(row[col]),
+                        color=col_ref,
+                        linestyle=ls_ref,
+                        linewidth=1.6,
+                        label=_ref_legend_label(lbl, row),
+                        zorder=2.5,
+                    )
+            _finish_axis(ax, ylabel, title, is_bic=is_k)
+            for sub_df, c_col, dy_bic, dy_pv in [
+                (ml_core, ML_COLOR, -13, 8),
+                (nm_core, NONMETRIC_COLOR, 9, -15),
+            ]:
+                m100 = float(sub_df.loc[sub_df["pct"] == 100, col].mean())
+                fmt100 = f"{m100:,.0f}" if col != "pct_var" else f"{m100:.1f}%"
+                ax.annotate(
+                    fmt100,
+                    (100, m100),
+                    textcoords="offset points",
+                    xytext=(-2, dy_bic if col != "pct_var" else dy_pv),
+                    ha="right",
+                    fontsize=8.5,
+                    fontweight="bold",
+                    color=c_col,
+                    bbox=pill,
+                    zorder=6,
+                )
+
+        handles, labels = axes[0].get_legend_handles_labels()
+        fig.legend(
+            handles,
+            labels,
+            loc="lower center",
+            ncol=2,
+            frameon=True,
+            facecolor=SURFACE,
+            edgecolor=GRID,
+            fontsize=8.8,
+            bbox_to_anchor=(0.5, -0.02),
+        )
+        fig.suptitle(
+            "Core GCM (8D, P = 3): Subsampled Human ML-MDS vs. Nonmetric MDS (Rotated onto 7 Normative Dims)",
+            x=0.01,
+            ha="left",
+            fontsize=13.5,
+            fontweight="bold",
+            color=TEXT_PRIMARY,
+        )
+        fig.tight_layout(rect=(0, 0.14, 1, 0.94))
+        save_fig(fig, plots_dir / "gcm_core_ml_vs_nonmetric")
+
+    # 7. Weighted 8D GCM: ML-MDS vs. Nonmetric SMACOF (all 7-normative-dim rotated): 1x2 panels
+    ml_w8 = w8_df[w8_df["mds_mode"] == "ml"]
+    nm_w8 = w8_df[w8_df["mds_mode"] == "nonmetric"]
+    if not ml_w8.empty and not nm_w8.empty:
+        w8_ref_specs = [
+            ("GPT-4o (encourage, weighted nonmetric)", "GPT-4o (encourage middle)", GPT4O_COLOR, "--"),
+            ("GPT-4o (baseline, argmax-int ML-MDS)", "GPT-4o (baseline, argmax-int ML-MDS)", WEIGHTED_COLOR, "-."),
+            ("Llama-4-Scout (ML-MDS)", "Llama-4-Scout-109B/17B (ML-MDS)", HUMAN_COLOR, ":"),
+            ("Qwen2.5-VL-72B (ML-MDS)", "Qwen2.5-VL-72B (ML-MDS)", QWEN_COLOR, (0, (5, 3))),
+        ]
+        fig, axes = plt.subplots(1, 2, figsize=(13.2, 5.7))
+        for ax, (col, ylabel, is_k, title) in zip(
+            axes,
+            [
+                ("BIC", "BIC (lower is better)", True, "A. Weighted 8D GCM BIC"),
+                ("pct_var", "% Variance Accounted For (higher is better)", False, "B. Weighted 8D GCM %Var"),
+            ],
+        ):
+            _plot_curve(ax, ml_w8, col, ML_COLOR, "Subsampled Human (ML-MDS, 7-dim rotated)", rng_jitter, marker="D")
+            _plot_curve(ax, nm_w8, col, NONMETRIC_COLOR, "Subsampled Human (Nonmetric SMACOF, 7-dim rotated)", rng_jitter, marker="s")
+            for lbl, key_name, col_ref, ls_ref in w8_ref_specs:
+                if key_name in w8_bench.index:
+                    row = w8_bench.loc[key_name]
+                    ax.axhline(
+                        float(row[col]),
+                        color=col_ref,
+                        linestyle=ls_ref,
+                        linewidth=1.6,
+                        label=_ref_legend_label(lbl, row),
+                        zorder=2.5,
+                    )
+            _finish_axis(ax, ylabel, title, is_bic=is_k)
+            for sub_df, c_col, dy_bic, dy_pv in [
+                (ml_w8, ML_COLOR, -13, 8),
+                (nm_w8, NONMETRIC_COLOR, 9, -15),
+            ]:
+                m100 = float(sub_df.loc[sub_df["pct"] == 100, col].mean())
+                fmt100 = f"{m100:,.0f}" if col != "pct_var" else f"{m100:.1f}%"
+                ax.annotate(
+                    fmt100,
+                    (100, m100),
+                    textcoords="offset points",
+                    xytext=(-2, dy_bic if col != "pct_var" else dy_pv),
+                    ha="right",
+                    fontsize=8.5,
+                    fontweight="bold",
+                    color=c_col,
+                    bbox=pill,
+                    zorder=6,
+                )
+
+        handles, labels = axes[0].get_legend_handles_labels()
+        fig.legend(
+            handles,
+            labels,
+            loc="lower center",
+            ncol=2,
+            frameon=True,
+            facecolor=SURFACE,
+            edgecolor=GRID,
+            fontsize=8.8,
+            bbox_to_anchor=(0.5, -0.02),
+        )
+        fig.suptitle(
+            "Weighted 8D GCM (P = 10): Subsampled Human ML-MDS vs. Nonmetric MDS (Rotated onto 7 Normative Dims)",
+            x=0.01,
+            ha="left",
+            fontsize=13.5,
+            fontweight="bold",
+            color=TEXT_PRIMARY,
+        )
+        fig.tight_layout(rect=(0, 0.14, 1, 0.94))
+        save_fig(fig, plots_dir / "gcm_weighted8d_ml_vs_nonmetric")
 
 
 def format_summary_table(fits_df: pd.DataFrame) -> pd.DataFrame:
