@@ -737,6 +737,161 @@ def _cmd_table2(args: argparse.Namespace) -> None:
     print(f"\nSaved -> {out_csv}")
 
 
+def _cmd_fig6(args: argparse.Namespace) -> None:
+    """Generate reworked Figure 6 (2x3 Core GCM predicted vs. observed scatterplots on 8D ML-MDS)."""
+    probs, freqs, train_idx, m_cat = load_categorization_data()
+    rock_ids = load_igneous_rock_ids()
+    true_cats = np.arange(N_IGNEOUS) // 12
+    cat_names = [rock_ids[c * 12].split("_")[1] for c in range(N_CATEGORIES)]
+
+    # Verify canonical category alignment against training exemplars
+    train_cats_check = np.argmax(m_cat, axis=1)
+    if not np.array_equal(true_cats[train_idx], train_cats_check):
+        raise AssertionError("True category indices do not match traincoverage.dat category labels")
+
+    panels = [
+        ("Human ML-MDS", HUMAN_100_ML_MDS_PATH),
+        ("GPT-4o (encourage middle)", GPT4O_ENCOURAGE_ML_MDS_PATH),
+        ("Llama-4-Scout-109B/17B", LLAMA4_ML_MDS_PATH),
+        ("Qwen2.5-VL-72B", QWEN72B_ML_MDS_PATH),
+        ("Gemma-3-27B", GEMMA27B_ML_MDS_PATH),
+        ("CLIP (EVA02-E/14-plus)", CLIP_EVA_ML_MDS_PATH),
+    ]
+
+    # Perceptually balanced 10-category palette (no pale yellow, equal visual salience across all categories)
+    cat_colors = [
+        "#1F77B4",  # Andesite (steel blue)
+        "#D62728",  # Basalt (crimson)
+        "#D97706",  # Diorite (rich amber — replaces pale yellow)
+        "#7C3AED",  # Gabbro (violet)
+        "#059669",  # Granite (emerald)
+        "#0891B2",  # Obsidian (teal)
+        "#DB2777",  # Pegmatite (magenta)
+        "#65A30D",  # Peridotite (olive green)
+        "#EA580C",  # Pumice (burnt orange)
+        "#4F46E5",  # Rhyolite (indigo)
+    ]
+    cat_markers = ["o", "s", "^", "D", "v", "P", "X", "p", "h", "<"]
+
+    fig, axes = plt.subplots(2, 3, figsize=(12.2, 8.2), sharex=True, sharey=True, dpi=300)
+    fig.patch.set_facecolor("white")
+
+    incorrect_mask = np.ones((N_IGNEOUS, N_CATEGORIES), dtype=bool)
+    incorrect_mask[np.arange(N_IGNEOUS), true_cats] = False
+
+    for ax, (title, mds_path) in zip(axes.flat, panels):
+        coords_120 = load_mds_coords(mds_path, n_rows=N_IGNEOUS)
+        fit = fit_core_gcm(coords_120, probs, freqs, train_idx, m_cat)
+        dist_raw = np.sqrt(np.sum((coords_120[:, None, :] - coords_120[train_idx][None, :, :]) ** 2, axis=-1))
+        pred_probs = gcm_probabilities(fit["c"] * dist_raw, m_cat, fit["gamma"], fit["eps"])
+
+        ax.set_facecolor("white")
+        ax.grid(True, color="#E5E7EB", linewidth=0.6, zorder=0)
+        ax.plot([0.0, 1.0], [0.0, 1.0], color="#374151", linestyle="--", linewidth=1.1, zorder=1)
+
+        # 1,080 incorrect-category confusion cells (uniform subtle slate dots underneath)
+        ax.scatter(
+            pred_probs[incorrect_mask],
+            probs[incorrect_mask],
+            s=10,
+            color="#64748B",
+            alpha=0.35,
+            edgecolors="none",
+            zorder=2,
+            rasterized=False,
+        )
+
+        # 120 true-category cells (equal-salience filled markers with crisp dark outline)
+        for c in range(N_CATEGORIES):
+            idx_c = np.where(true_cats == c)[0]
+            ax.scatter(
+                pred_probs[idx_c, c],
+                probs[idx_c, c],
+                s=38,
+                marker=cat_markers[c],
+                color=cat_colors[c],
+                edgecolors="#1F2937",
+                linewidths=0.55,
+                alpha=0.90,
+                zorder=4,
+            )
+
+        ax.set_title(title, fontsize=11.5, fontweight="bold", pad=6, color="#111827")
+        ax.set_xlim(-0.02, 1.02)
+        ax.set_ylim(-0.02, 1.02)
+        ax.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+        ax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+        ax.set_aspect("equal", adjustable="box")
+        for spine in ("top", "right"):
+            ax.spines[spine].set_visible(False)
+        for spine in ("left", "bottom"):
+            ax.spines[spine].set_color("#9CA3AF")
+            ax.spines[spine].set_linewidth(0.8)
+
+        ax.text(
+            0.96,
+            0.05,
+            f"BIC = {fit['BIC']:,.0f}\n%Var = {fit['pct_var']:.1f}%",
+            transform=ax.transAxes,
+            ha="right",
+            va="bottom",
+            fontsize=8.8,
+            color="#111827",
+            bbox={"boxstyle": "round,pad=0.32", "facecolor": "white", "edgecolor": "#D1D5DB", "alpha": 0.92},
+            zorder=5,
+        )
+
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Observed Classification Probability", fontsize=10.5, color="#111827")
+    for ax in axes[1, :]:
+        ax.set_xlabel("Predicted Classification Probability", fontsize=10.5, color="#111827")
+
+    # Single shared legend below the 2x3 grid
+    legend_handles = [
+        plt.Line2D(
+            [], [], marker=cat_markers[c], linestyle="none", markersize=6.8,
+            markerfacecolor=cat_colors[c], markeredgecolor="#1F2937", markeredgewidth=0.6,
+            label=cat_names[c],
+        )
+        for c in range(N_CATEGORIES)
+    ]
+    legend_handles.append(
+        plt.Line2D(
+            [], [], marker="o", linestyle="none", markersize=4.5,
+            markerfacecolor="#64748B", markeredgecolor="none", alpha=0.6,
+            label="Incorrect-category cells",
+        )
+    )
+    legend_handles.append(
+        plt.Line2D(
+            [], [], color="#374151", linestyle="--", linewidth=1.2,
+            label="Perfect prediction (y = x)",
+        )
+    )
+    fig.legend(
+        handles=legend_handles,
+        loc="lower center",
+        bbox_to_anchor=(0.5, -0.01),
+        ncol=6,
+        frameon=True,
+        facecolor="#F9FAFB",
+        edgecolor="#E5E7EB",
+        fontsize=8.8,
+        columnspacing=1.1,
+        handletextpad=0.45,
+        title="True-category cells (10 igneous rock categories) and confusion cells",
+        title_fontsize=9.2,
+    )
+
+    fig.subplots_adjust(left=0.06, right=0.99, top=0.94, bottom=0.14, wspace=0.12, hspace=0.20)
+    out_stem = args.output_stem
+    out_stem.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_stem.with_suffix(".png"), dpi=300, bbox_inches="tight", facecolor="white")
+    fig.savefig(out_stem.with_suffix(".pdf"), bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    print(f"Saved reworked Figure 6 -> {out_stem.with_suffix('.png')} and {out_stem.with_suffix('.pdf')}")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -759,6 +914,13 @@ def parse_args() -> argparse.Namespace:
     p_sup = sub.add_parser("supplementary", help="Fit 13D Supplementary GCM (P=15) across Human & VLM ML-MDS solutions")
     p_sup.add_argument("--n-restarts", type=int, default=15)
     p_sup.add_argument("--seed", type=int, default=42)
+
+    p_f6 = sub.add_parser("fig6", help="Render reworked Figure 6 (2x3 Core GCM scatterplots on 8D ML-MDS)")
+    p_f6.add_argument(
+        "--output-stem",
+        type=Path,
+        default=Path("Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/gcm_scatterplots_ml"),
+    )
     return parser.parse_args()
 
 
@@ -772,6 +934,8 @@ def main() -> None:
         _cmd_table2(args)
     elif args.command == "supplementary":
         _cmd_supplementary(args)
+    elif args.command == "fig6":
+        _cmd_fig6(args)
 
 
 if __name__ == "__main__":
