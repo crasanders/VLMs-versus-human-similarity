@@ -101,17 +101,18 @@ def load_human_trials(sim_dir: Path = SIMILARITY_DATA_DIR) -> np.ndarray:
     return trials
 
 
-def load_mds_coords(path: Path, n_rows: int | None = None, n_dims: int = 8) -> np.ndarray:
+def load_mds_coords(path: Path, n_rows: int | None = None, n_dims: int | None = 8) -> np.ndarray:
     """Load MDS coordinates from either a whitespace .txt file or a Rock-indexed .csv file."""
     if path.suffix.lower() == ".csv":
         df = pd.read_csv(path, index_col="Rock")
         if n_rows is not None:
             df = df.iloc[:n_rows]
-        return df[[f"Dim {d + 1}" for d in range(n_dims)]].to_numpy(dtype=float)
+        cols = [c for c in df.columns if c.startswith("Dim ")] if n_dims is None else [f"Dim {d + 1}" for d in range(n_dims)]
+        return df[cols].to_numpy(dtype=float)
     arr = np.loadtxt(path)
     if n_rows is not None:
         arr = arr[:n_rows]
-    return arr[:, :n_dims]
+    return arr if n_dims is None else arr[:, :n_dims]
 
 
 def load_similarity_matrix(kind: str, path: Path, rock_ids: list[str]) -> np.ndarray:

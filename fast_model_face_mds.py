@@ -20,11 +20,11 @@ import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 from PIL import Image
-from scipy.linalg import orthogonal_procrustes
 from scipy.spatial.distance import pdist
 from scipy.ndimage import binary_fill_holes
 from sklearn.manifold import MDS
 
+from fit_mds import rotate_orthogonal_procrustes
 from make_jev_plots import GRID, HUMAN_COLOR, SURFACE, TEXT_PRIMARY, TEXT_SECONDARY, style_axes
 
 HUMAN_DATA_FILE = Path("data") / "nosofsky1991_table_a1.csv"
@@ -106,20 +106,17 @@ def rotate_onto_physical(
     physical_dims = np.asarray(physical_dims, dtype=float)
     human_mds = np.asarray(human_mds, dtype=float)
 
-    # Orient signs to match Table A1 MDS convention and z-score each physical dimension
+    # Orient signs to match Table A1 MDS convention and apply canonical orthogonal Procrustes
     phys_signed = physical_dims * PHYS_SIGNS[None, :]
     phys_z = (phys_signed - phys_signed.mean(axis=0)) / phys_signed.std(axis=0, ddof=0)
     phys_norm = np.linalg.norm(phys_z)
 
     human_mean = human_mds.mean(axis=0)
-    human_centered = human_mds - human_mean
-    human_norm = np.linalg.norm(human_centered)
+    human_norm = np.linalg.norm(human_mds - human_mean)
 
-    centered = solution - solution.mean(axis=0)
-    sol_norm = np.linalg.norm(centered)
-    rotation, _ = orthogonal_procrustes(phys_z / phys_norm, centered / sol_norm)
-    rotated_unit = (centered / sol_norm) @ rotation.T
-    rotated = rotated_unit * human_norm + human_mean
+    rotated_raw = rotate_orthogonal_procrustes(solution, phys_signed)
+    sol_norm = np.linalg.norm(rotated_raw)
+    rotated = (rotated_raw / sol_norm) * human_norm + human_mean
 
     # Also express the z-scored physical target on the same Frobenius norm for plotting
     phys_scaled = (phys_z / phys_norm) * human_norm + human_mean

@@ -432,12 +432,23 @@ def fit_ml_mds(
     }
 
 
-def rotate_orthogonal_procrustes(solution: np.ndarray, target_8d: np.ndarray) -> np.ndarray:
-    """Orthogonally rotate/reflect `solution` onto `target_8d`, preserving Euclidean distances."""
-    target = target_8d - target_8d.mean(axis=0)
-    centered = solution - solution.mean(axis=0)
+def rotate_orthogonal_procrustes(solution: np.ndarray, target: np.ndarray) -> np.ndarray:
+    """Orthogonally rotate/reflect `solution` onto `target` with dimension-equalized alignment.
+
+    Each non-constant column of `target` is standardized (mean 0, unit variance) during
+    alignment so all target dimensions receive equal weight when solving for the orthogonal
+    rotation matrix. The dimension-wise scaling is then discarded and only the pure
+    orthogonal rotation is applied, strictly preserving all pairwise Euclidean distances.
+    """
+    centered = np.asarray(solution, dtype=float) - np.mean(solution, axis=0)
+    tgt = np.asarray(target, dtype=float) - np.mean(target, axis=0)
+    col_std = tgt.std(axis=0, ddof=0)
+    nonzero = col_std > 1e-12
+    tgt_eq = np.zeros_like(tgt)
+    tgt_eq[:, nonzero] = tgt[:, nonzero] / col_std[nonzero]
+
     rotation, _ = orthogonal_procrustes(
-        target / np.linalg.norm(target),
+        tgt_eq / np.linalg.norm(tgt_eq),
         centered / np.linalg.norm(centered),
     )
     rotated = centered @ rotation.T

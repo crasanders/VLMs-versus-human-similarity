@@ -1,0 +1,148 @@
+# Reproducibility Guide
+
+Exact commands to reproduce the data collection, MDS/Procrustes analyses, GCM fits, figures, and tables reported in *Vision-language models learn the geometry of human perceptual space*.
+
+> All commands assume the repository root as the working directory and Python 3.10+ with `requirements.txt` installed.
+
+---
+
+## 1. Similarity Rating & Embedding Collection
+
+### GPT-4o 360-Rock Pairwise Similarity Ratings (Logprob-Weighted)
+Requires `OPENAI_API_KEY` (or `openai_key.txt`):
+```bash
+# Baseline prompt (64,620 pairs -> output/baseline_360/)
+python get_similarities.py --human_data 360 --prompt_type base --model gpt-4o --run_name baseline_360
+
+# Encourage-middle prompt (64,620 pairs -> output/encourage_middle_360/)
+python get_similarities.py --human_data 360 --prompt_type encourage_middle --model gpt-4o --run_name encourage_middle_360
+```
+
+### Open-Weights VLM 360-Rock Pairwise Similarity Ratings (Ollama)
+Start Ollama (`bash scripts/shell/start_ollama.sh`), then run integer-rating collection:
+```bash
+# Single model example (output/<run_name>/similarities.csv)
+python scripts/inference/get_similarities_ollama_simple_integer.py \
+    --dataset 360 --prompt_type base --model qwen2.5vl:72b-fp16 --run_name qwen2_5vl_72b_360
+
+# Batch shell runners (see scripts/shell/run_ollama_models_big_integer_1..7.sh)
+DATASET=360 bash scripts/shell/run_ollama_models_big_integer_7.sh
+```
+*(Additional provider scripts are in `scripts/inference/` for GPT-5, Anthropic, Gemini, OpenRouter, and vLLM.)*
+
+### Fixed-Embedding Baselines (CLIP & Vision Classifiers)
+Requires `torch`, `timm`, `open_clip_torch`, `scipy` (see `rocks_embeddings_generation/README.md`):
+```bash
+python rocks_embeddings_generation/embed_clip.py --image_folder="data/360 Rocks"
+python rocks_embeddings_generation/embed_vision.py --image_folder="data/360 Rocks"
+```
+
+### GPT-4o Direct Dimension Ratings (7 Normative Dims × 360 Rocks)
+Collects 2,520 logprob-weighted direct dimension ratings and rotates all 8 GPT-4o 8D MDS solutions onto GPT-4o's own 7 dimension ratings (zero human rotation):
+```bash
+# Full collection + rotation + Weighted 8D GCM comparison
+python collect_gpt4o_dimension_ratings.py --workers 3
+
+# Re-run rotation and GCM comparison only (uses saved output/gpt4o_dimension_ratings/raw_responses.jsonl.gz)
+python collect_gpt4o_dimension_ratings.py --rotate-only
+```
+- **Outputs:** `output/gpt4o_dimension_ratings/dimension_ratings_{long,wide}.csv`, `output/gpt4o_dimension_ratings/mds_rotation_gcm_comparison.csv`, and `data/MDS Solutions/*_onto_gpt4o7.txt`.
+
+---
+
+## 2. 8D MDS Fitting & Canonical Procrustes Alignment
+
+All Procrustes rotations across the paper use the single canonical function `fit_mds.rotate_orthogonal_procrustes()`, which standardizes non-constant target dimensions during alignment and discards the scaling afterwards (strictly preserving all pairwise Euclidean distances).
+
+### Full-Data VLM 8D ML-MDS (Rotated onto 7 Normative Human Dimensions)
+```bash
+# Weighted / open-weights VLMs (GPT-4o baseline & encourage_middle, Llama-4-Scout, Qwen2.5-VL-72B, Gemma-3-27B)
+python fit_mds.py vlm --rating-type weighted --method ml --n-init 10
+
+# GPT-4o argmax-integer ablation (extracts argmax 1-9 ratings from raw_responses.jsonl.gz and fits both ML-MDS & Nonmetric SMACOF)
+python fit_mds.py vlm --rating-type argmax-int --method both --n-init 10
+```
+- **Outputs:** `data/MDS Solutions/ml_*_8d_rotated.txt`, `data/MDS Solutions/nonmetric_argmax_int_*_8d_rotated.txt`, `output/*_360/similarities_argmax_int.csv`.
+
+### Human, GPT-4o, and Noise-Matched GPT-4o Subsampling (10%–100% × 10 Replicates)
+Fits both 8D ML-MDS and metric-initialized 8D Nonmetric SMACOF across 10%–100% data subsamples (10 replicates per level; 100% `rep00` ML-MDS is the canonical 7-normative-dimension-rotated Human 8D ML-MDS):
+```bash
+# Human 117,645-trial subsampling -> output/human_mds_subsampling/
+python fit_mds.py subsample --source human --mds-mode both --n-reps 10 --n-init 5
+
+# GPT-4o (encourage_middle) 64,620-pair subsampling -> output/gpt4o_mds_subsampling/
+python fit_mds.py subsample --source gpt4o --mds-mode both --n-reps 10 --n-init 5
+
+# Noisy GPT-4o simulation (T=5.5 logprob sampling on exact 117,645 human trial pairs) -> output/gpt4o_noisy_T5.5_subsampling/
+python fit_mds.py subsample --source gpt4o-noisy --temperature 5.5 --mds-mode both --n-reps 10 --n-init 5
+```
+
+---
+
+## 3. GCM Fitting (Tables & Subsampling Curves)
+
+### Core (`P=3`) and Weighted 8D (`P=10`) GCM Benchmarks (Table 2 & Ablations)
+```bash
+python fit_gcm.py benchmarks
+```
+- **Outputs:** `output/human_mds_subsampling/gcm/gcm_benchmarks.csv` (Human published & 100% ML/Nonmetric, GPT-4o weighted & argmax-int ML/Nonmetric, Llama-4, Qwen2.5-VL, Gemma-3).
+
+### Extended 13D Supplementary GCM (`P=15`: 8D MDS + 5 Supplementary Dims)
+```bash
+python fit_gcm.py supplementary --n-restarts 15
+```
+- **Outputs:** `output/human_mds_subsampling/gcm/gcm_supplementary_ml_comparison.csv`.
+
+### Subsampled GCM Fits & 2-Panel Comparison Plots (`BIC`, `%Var`)
+```bash
+# Human ML-MDS vs. Nonmetric SMACOF subsampling curves
+python fit_gcm.py subsample --source human
+
+# GPT-4o subsampling curves + Human overlay & zoomed plots
+python fit_gcm.py subsample --source gpt4o
+
+# Noisy GPT-4o (T=5.5) vs. Human & clean GPT-4o overlay plots
+python fit_gcm.py subsample --source gpt4o-noisy --temperature 5.5
+
+# Re-generate plots only from cached GCM CSVs (fast)
+python fit_gcm.py subsample --source human --replot-only
+python fit_gcm.py subsample --source gpt4o --replot-only
+python fit_gcm.py subsample --source gpt4o-noisy --replot-only
+```
+- **Outputs:** `output/{human_mds_subsampling,gpt4o_mds_subsampling,gpt4o_noisy_T5.5_subsampling}/gcm/*.{csv,png,pdf}`.
+
+---
+
+## 4. Manuscript Figures & Tables
+
+| Manuscript Item | Description | Command / Source | Primary Output(s) |
+| --- | --- | --- | --- |
+| **Figures 2–4 & Supp. Rating Histograms / Individual Correlations** | Category-level & item-level similarity correlations, model-size scaling, scatter grids, histograms | Notebooks: `make_plots.ipynb`, `encourage_middle_plots.ipynb` | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/` |
+| **Figure 5** (`fig:gpt4o_procrustes_dims`) | 8D ML-MDS Procrustes alignment: GPT-4o (encourage middle) vs. Human 8D ML-MDS (7-norm-dim rotated), rock-thumbnail scatter panels | `python make_mds_correlation_plots.py` | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/ml_gpt4o360_encourage_8d_onto_human_ml_norm7-dim{1..8}.png` |
+| **Supp. Figure (10D)** (`fig:gpt4o_procrustes_dims_10`) | 10D ML-MDS Procrustes alignment: GPT-4o (encourage middle, 10D) vs. Human 8D ML-MDS (7-norm-dim rotated) | `python make_mds_correlation_plots.py --model-mds "data/MDS Solutions/ml_encourage_10d_raw.txt" --prefix ml_gpt4o360_encourage_10d_onto_human_ml_norm7` | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/ml_gpt4o360_encourage_10d_onto_human_ml_norm7-dim{1..8}.png` |
+| **Table 1** (`tab:procrustes_8d_all`) | Per-dimension Pearson $r$ (D1–D8 + Mean) across all 7 models' 8D ML-MDS spaces aligned onto Human 8D ML-MDS (7-norm-dim rotated) | `fit_mds.rotate_orthogonal_procrustes()` on `data/MDS Solutions/ml_*_8d_rotated.txt` vs. `output/human_mds_subsampling/ml/mds_solutions/mds_pct100_rep00.csv` | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/main.tex` |
+| **Table 2** (`tab:gcm_fits`) | Core (`P=3`) & Weighted 8D (`P=10`) GCM fits on 120 igneous rocks (10 categories) | `python fit_gcm.py benchmarks` | `output/human_mds_subsampling/gcm/gcm_benchmarks.csv` |
+| **Supp. Extended 13D GCM** | 8D MDS + 5 supplementary diagnostic dimensions (`P=15`) | `python fit_gcm.py supplementary` | `output/human_mds_subsampling/gcm/gcm_supplementary_ml_comparison.csv` |
+| **Subsampled MDS Diagnostics** | 2×2 rock-thumbnail MDS plots, pairwise distance & normative-dim correlation diagnostics | `python plot_subsampled_mds.py --mode ml --pct 100 --rep 0` | `output/human_mds_subsampling/ml/plots/` |
+
+---
+
+## 5. External Generalizability Benchmark: Nosofsky (1991) 34 Schematic Faces
+
+```bash
+# 1. Generate the 34 schematic face stimuli -> data/34 Faces/
+python generate_faces.py
+
+# 2. Collect pairwise face similarity ratings (496 unique pairs)
+python get_face_similarities.py                 # GPT-4o -> output/gpt4o/face_similarities.csv
+python fast_model_face_similarities.py          # Jev / fast model -> output/jev/face_similarities.csv
+
+# 3. Fit 4D MDS and align via canonical fit_mds.rotate_orthogonal_procrustes()
+python fast_model_face_mds.py                   # -> output/face_mds/
+
+# 4. Fit Nosofsky (1991) 6-parameter probit GCM to human face classification data
+python fast_model_face_gcm.py                   # -> output/face_mds/
+
+# 5. Direct VLM face classification baseline
+python fast_model_face_classification.py        # -> output/jev/face_classifications.csv
+```

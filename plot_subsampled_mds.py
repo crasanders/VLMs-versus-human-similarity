@@ -24,12 +24,11 @@ from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 import numpy as np
 import pandas as pd
 from PIL import Image
-from scipy.linalg import orthogonal_procrustes
 from scipy.spatial.distance import pdist
 
 from rocklib.loaders import N_ROCKS, PUBLISHED_HUMAN_MDS_PATH, ROCKS_TABLE_PATH
 from rocklib.plotting import GRID, SURFACE, TEXT_PRIMARY, TEXT_SECONDARY, apply_plot_style, save_fig, style_axes
-from fit_mds import N_DIMENSIONS, TARGET_DIM_COLUMNS
+from fit_mds import N_DIMENSIONS, TARGET_DIM_COLUMNS, rotate_orthogonal_procrustes
 
 apply_plot_style()
 
@@ -137,14 +136,10 @@ def add_rock_thumbnails(
 def align_onto_published_human(coords: np.ndarray, published_human: np.ndarray) -> np.ndarray:
     """Orthogonally Procrustes-rotate `coords` onto `published_human` and match its norm/center."""
     hum_mean = published_human.mean(axis=0)
-    hum_centered = published_human - hum_mean
-    hum_norm = float(np.linalg.norm(hum_centered))
-
-    centered = coords - coords.mean(axis=0)
-    sol_norm = float(np.linalg.norm(centered))
-
-    rotation, _ = orthogonal_procrustes(hum_centered / hum_norm, centered / sol_norm)
-    aligned = (centered / sol_norm) @ rotation.T * hum_norm + hum_mean
+    hum_norm = float(np.linalg.norm(published_human - hum_mean))
+    rotated = rotate_orthogonal_procrustes(coords, published_human)
+    sol_norm = float(np.linalg.norm(rotated))
+    aligned = (rotated / sol_norm) * hum_norm + hum_mean
 
     if not np.allclose(pdist(coords) / sol_norm, pdist(aligned) / hum_norm, rtol=1e-6, atol=1e-8):
         raise AssertionError("Procrustes alignment distorted relative pairwise distances")
