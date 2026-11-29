@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
+from fit_mds import rotate_orthogonal_procrustes
 from rocklib.loaders import (
     N_CATEGORIES,
     N_IGNEOUS,
@@ -74,6 +75,8 @@ GPT4O_BASELINE_ML_MDS_PATH = Path("data/MDS Solutions/ml_baseline_8d_rotated.txt
 LLAMA4_ML_MDS_PATH = Path("data/MDS Solutions/ml_llama4_scout_8d_rotated.txt")
 QWEN72B_ML_MDS_PATH = Path("data/MDS Solutions/ml_qwen25vl_72b_8d_rotated.txt")
 GEMMA27B_ML_MDS_PATH = Path("data/MDS Solutions/ml_gemma3_27b_8d_rotated.txt")
+CLIP_EVA_ML_MDS_PATH = Path("data/MDS Solutions/ml_clip_eva02_e14_plus_8d_rotated.txt")
+RESNET50_ML_MDS_PATH = Path("data/MDS Solutions/ml_resnet50_8d_rotated.txt")
 
 TABLE2_CORE_BENCHMARKS = [
     {"model": "Human MDS (paper Table 2)", "neg_ln_L": 14559.2, "BIC": 29146.9, "pct_var": 83.5},
@@ -669,6 +672,48 @@ def _cmd_supplementary(args: argparse.Namespace) -> None:
     print(f"\nDone in {time.perf_counter() - t0:.1f}s -> {out_csv}")
 
 
+def _cmd_table2(args: argparse.Namespace) -> None:
+    """Fit Core (P=3) and Weighted 8D (P=10) GCMs on Procrustes-aligned 8D ML-MDS solutions."""
+    probs, freqs, train_idx, m_cat = load_categorization_data()
+    human_360 = load_mds_coords(HUMAN_100_ML_MDS_PATH)
+
+    table2_models = [
+        ("Human MDS (ML-MDS)", "human", HUMAN_100_ML_MDS_PATH, False),
+        ("GPT-4o (encourage middle)", "vlm", GPT4O_ENCOURAGE_ML_MDS_PATH, True),
+        ("GPT-4o (encourage middle, argmax int)", "vlm_ablation", GPT4O_ENCOURAGE_ARGMAX_INT_ML_MDS_PATH, True),
+        ("GPT-4o (baseline)", "vlm", GPT4O_BASELINE_ML_MDS_PATH, True),
+        ("GPT-4o (baseline, argmax int)", "vlm_ablation", GPT4O_BASELINE_ARGMAX_INT_ML_MDS_PATH, True),
+        ("Llama-4-Scout-109B/17B", "vlm", LLAMA4_ML_MDS_PATH, True),
+        ("Qwen2.5-VL-72B", "vlm", QWEN72B_ML_MDS_PATH, True),
+        ("Gemma-3-27B", "vlm", GEMMA27B_ML_MDS_PATH, True),
+        ("CLIP (EVA02-E/14-plus)", "clip", CLIP_EVA_ML_MDS_PATH, True),
+        ("ResNet-50 (vision classifier)", "vision", RESNET50_ML_MDS_PATH, True),
+        ("GPT-4o (encourage middle, GPT-4o-7 rot)", "vlm_self_rot", Path("data/MDS Solutions/ml_encourage_8d_rotated_onto_gpt4o7.txt"), False),
+        ("GPT-4o (baseline, GPT-4o-7 rot)", "vlm_self_rot", Path("data/MDS Solutions/ml_baseline_8d_rotated_onto_gpt4o7.txt"), False),
+    ]
+
+    rows = []
+    for idx, (label, group, path, align_to_human) in enumerate(table2_models):
+        coords_360 = load_mds_coords(path)
+        if align_to_human:
+            coords_360 = rotate_orthogonal_procrustes(coords_360, human_360)
+        coords_120 = coords_360[:N_IGNEOUS]
+        core = fit_core_gcm(coords_120, probs, freqs, train_idx, m_cat)
+        w8 = fit_weighted_8d_gcm(coords_120, probs, freqs, train_idx, m_cat, core_fit=core, seed=args.seed + idx)
+        rows.append({"model": label, "group": group, "aligned_to_human_ml": align_to_human, "mds_file": path.as_posix(), **core})
+        rows.append({"model": label, "group": group, "aligned_to_human_ml": align_to_human, "mds_file": path.as_posix(), **w8})
+        print(
+            f"{label:40s} | Core(P=3): -lnL={core['neg_ln_L']:8.1f} BIC={core['BIC']:8.1f} %Var={core['pct_var']:5.2f}%"
+            f" | W8D(P=10): -lnL={w8['neg_ln_L']:8.1f} BIC={w8['BIC']:8.1f} %Var={w8['pct_var']:5.2f}%",
+            flush=True,
+        )
+
+    out_csv = HUMAN_SUBSAMPLING_DIR / "gcm" / "table2_ml_gcm_fits.csv"
+    out_csv.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_csv(out_csv, index=False)
+    print(f"\nSaved -> {out_csv}")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -684,6 +729,9 @@ def parse_args() -> argparse.Namespace:
     p_b = sub.add_parser("benchmarks", help="Recompute and verify all GCM benchmarks")
     p_b.add_argument("--seed", type=int, default=42)
 
+    p_t2 = sub.add_parser("table2", help="Fit Core (P=3) & Weighted 8D (P=10) GCMs for Table 2 on Procrustes-aligned ML-MDS")
+    p_t2.add_argument("--seed", type=int, default=42)
+
     p_sup = sub.add_parser("supplementary", help="Fit 13D Supplementary GCM (P=15) across Human & VLM ML-MDS solutions")
     p_sup.add_argument("--n-restarts", type=int, default=15)
     p_sup.add_argument("--seed", type=int, default=42)
@@ -696,6 +744,8 @@ def main() -> None:
         _cmd_subsample(args)
     elif args.command == "benchmarks":
         _cmd_benchmarks(args)
+    elif args.command == "table2":
+        _cmd_table2(args)
     elif args.command == "supplementary":
         _cmd_supplementary(args)
 

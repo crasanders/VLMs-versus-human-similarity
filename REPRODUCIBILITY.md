@@ -81,11 +81,15 @@ python fit_mds.py subsample --source gpt4o-noisy --temperature 5.5 --mds-mode bo
 
 ## 3. GCM Fitting (Tables & Subsampling Curves)
 
-### Core (`P=3`) and Weighted 8D (`P=10`) GCM Benchmarks (Table 2 & Ablations)
+### Core (`P=3`) and Weighted 8D (`P=10`) GCM Fits (Table 2 & Benchmarks)
 ```bash
+# Table 2: Procrustes-aligned 8D ML-MDS Core (P=3) & Weighted 8D (P=10) GCM fits (incl. argmax-int & GPT-4o-7)
+python fit_gcm.py table2
+
+# Full historical + nonmetric + ML-MDS benchmark suite
 python fit_gcm.py benchmarks
 ```
-- **Outputs:** `output/human_mds_subsampling/gcm/gcm_benchmarks.csv` (Human published & 100% ML/Nonmetric, GPT-4o weighted & argmax-int ML/Nonmetric, Llama-4, Qwen2.5-VL, Gemma-3).
+- **Outputs:** `output/human_mds_subsampling/gcm/table2_ml_gcm_fits.csv` and `output/human_mds_subsampling/gcm/gcm_benchmarks.csv`.
 
 ### Extended 13D Supplementary GCM (`P=15`: 8D MDS + 5 Supplementary Dims)
 ```bash
@@ -121,7 +125,7 @@ python fit_gcm.py subsample --source gpt4o-noisy --replot-only
 | **Figure 5** (`fig:gpt4o_procrustes_dims`) | 8D ML-MDS Procrustes alignment: GPT-4o (encourage middle) vs. Human 8D ML-MDS (7-norm-dim rotated), rock-thumbnail scatter panels | `python make_mds_correlation_plots.py` | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/ml_gpt4o360_encourage_8d_onto_human_ml_norm7-dim{1..8}.png` |
 | **Supp. Figure (10D)** (`fig:gpt4o_procrustes_dims_10`) | 10D ML-MDS Procrustes alignment: GPT-4o (encourage middle, 10D) vs. Human 8D ML-MDS (7-norm-dim rotated) | `python make_mds_correlation_plots.py --model-mds "data/MDS Solutions/ml_encourage_10d_raw.txt" --prefix ml_gpt4o360_encourage_10d_onto_human_ml_norm7` | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/ml_gpt4o360_encourage_10d_onto_human_ml_norm7-dim{1..8}.png` |
 | **Table 1** (`tab:procrustes_8d_all`) | Per-dimension Pearson $r$ (D1–D8 + Mean) across all 7 models' 8D ML-MDS spaces aligned onto Human 8D ML-MDS (7-norm-dim rotated) | `fit_mds.rotate_orthogonal_procrustes()` on `data/MDS Solutions/ml_*_8d_rotated.txt` vs. `output/human_mds_subsampling/ml/mds_solutions/mds_pct100_rep00.csv` | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/main.tex` |
-| **Table 2** (`tab:gcm_fits`) | Core (`P=3`) & Weighted 8D (`P=10`) GCM fits on 120 igneous rocks (10 categories) | `python fit_gcm.py benchmarks` | `output/human_mds_subsampling/gcm/gcm_benchmarks.csv` |
+| **Table 2** (`tab:gcm_fits`) | Core (`P=3`) & Weighted 8D (`P=10`) GCM fits on Procrustes-aligned 8D ML-MDS embeddings (120 igneous rocks, 10 categories) | `python fit_gcm.py table2` | `output/human_mds_subsampling/gcm/table2_ml_gcm_fits.csv` |
 | **Supp. Extended 13D GCM** | 8D MDS + 5 supplementary diagnostic dimensions (`P=15`) | `python fit_gcm.py supplementary` | `output/human_mds_subsampling/gcm/gcm_supplementary_ml_comparison.csv` |
 | **Subsampled MDS Diagnostics** | 2×2 rock-thumbnail MDS plots, pairwise distance & normative-dim correlation diagnostics | `python plot_subsampled_mds.py --mode ml --pct 100 --rep 0` | `output/human_mds_subsampling/ml/plots/` |
 
