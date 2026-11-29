@@ -115,7 +115,6 @@ def plot_dimension_panel(
         zorder=5,
     )
 
-    ax.set_title(title, fontsize=20, fontweight="bold", pad=8, color="#111111")
     ax.set_xlabel(xlabel, fontsize=18, labelpad=4)
     ax.set_ylabel(ylabel, fontsize=18, labelpad=4)
     ax.tick_params(labelsize=14, length=0)
