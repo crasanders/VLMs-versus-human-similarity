@@ -147,8 +147,9 @@ python fit_gcm.py subsample --source gpt4o-noisy --replot-only
 python generate_faces.py
 
 # 2. Collect pairwise face similarity ratings (496 unique pairs)
-python get_face_similarities.py                 # GPT-4o -> output/gpt4o/face_similarities.csv
-python fast_model_face_similarities.py          # Jev / fast model -> output/jev/face_similarities.csv
+python get_face_similarities.py                          # GPT-4o -> output/gpt4o/face_similarities.csv
+python fast_model_face_similarities.py --api jev         # Jev -> output/jev/face_similarities.csv
+python fast_model_face_similarities.py --api openai      # Decisions (gpt-6-luna) -> output/openai_decisions/face_similarities.csv
 
 # 3. Fit 4D MDS and align via canonical fit_mds.rotate_orthogonal_procrustes()
 python fast_model_face_mds.py                   # -> output/face_mds/

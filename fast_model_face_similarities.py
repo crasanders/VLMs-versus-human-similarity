@@ -15,7 +15,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from openai import AsyncOpenAI
-from typesafe_sdk import AsyncTypeSafeClient, Image, Score
+try:
+    from typesafe_sdk import AsyncTypeSafeClient, Image, Score
+except ImportError:
+    AsyncTypeSafeClient = Image = Score = None
 
 MODEL = "jev-latest"
 IMAGE_HEADERS = {"TypeSafe-Danger-Zone-Images": "true"}
