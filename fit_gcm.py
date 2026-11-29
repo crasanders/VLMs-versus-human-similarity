@@ -859,7 +859,7 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
         plt.Line2D(
             [], [], marker="o", linestyle="none", markersize=4.5,
             markerfacecolor="#374151", markeredgecolor="none", alpha=0.75,
-            label="Incorrect-category cells",
+            label="Incorrect Classification",
         )
     )
     legend_handles.append(
