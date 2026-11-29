@@ -27,25 +27,15 @@ from PIL import Image
 from scipy.linalg import orthogonal_procrustes
 from scipy.spatial.distance import pdist
 
-from make_jev_plots import GRID, SURFACE, TEXT_PRIMARY, TEXT_SECONDARY, style_axes
+from rocklib.loaders import N_ROCKS, PUBLISHED_HUMAN_MDS_PATH, ROCKS_TABLE_PATH
+from rocklib.plotting import GRID, SURFACE, TEXT_PRIMARY, TEXT_SECONDARY, apply_plot_style, save_fig, style_axes
+from fit_mds import N_DIMENSIONS, TARGET_DIM_COLUMNS
+
+apply_plot_style()
 
 DEFAULT_INPUT_DIR = Path("output") / "human_mds_subsampling"
-ROCKS_TABLE_PATH = Path("data") / "360_rocks_table.csv"
-PUBLISHED_HUMAN_MDS_PATH = Path("rotated_mds_rocks360.txt")
 THUMBNAIL_DIR = Path("data") / "Rocks Library" / "360 Rocks"
-
-N_ROCKS = 360
-N_DIMENSIONS = 8
 THUMB_MAX_SIDE = 72
-
-TARGET_DIM_COLUMNS = [
-    "Lightness",
-    "Grain Size",
-    "Roughness",
-    "Shininess",
-    "Organization",
-    "Munsell Chroma",
-]
 
 ROTATED_DIM_LABELS = [
     "Dim 1 (Lightness)",
@@ -54,7 +44,7 @@ ROTATED_DIM_LABELS = [
     "Dim 4 (Shininess)",
     "Dim 5 (Organization)",
     "Dim 6 (Munsell Chroma)",
-    "Dim 7 (Unaligned)",
+    "Dim 7 (Red/Green Hue)",
     "Dim 8 (Unaligned)",
 ]
 
@@ -71,14 +61,6 @@ HUMAN_MDS_LABELS = [
 
 DIVERGING = LinearSegmentedColormap.from_list("diverging", ["#a83232", "#f0efec", "#184f95"])
 REP_FILE_PATTERN = re.compile(r"^mds_pct(\d{3})_rep(\d{2})\.csv$")
-
-
-def save_fig(fig: plt.Figure, path_stem: Path) -> None:
-    """Save a figure as both PNG (200 dpi) and PDF, then close it."""
-    path_stem.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path_stem.with_suffix(".png"), dpi=200, bbox_inches="tight", facecolor=SURFACE)
-    fig.savefig(path_stem.with_suffix(".pdf"), bbox_inches="tight", facecolor=SURFACE)
-    plt.close(fig)
 
 
 def select_replicate(mds_dir: Path, pct: int, rep: int | None) -> tuple[int, Path]:

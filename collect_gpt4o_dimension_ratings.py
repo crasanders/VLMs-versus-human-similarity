@@ -11,16 +11,9 @@ Usage:
 
 from __future__ import annotations
 
-import os
+from rocklib import pin_blas_threads
 
-for _env_var in (
-    "OMP_NUM_THREADS",
-    "OPENBLAS_NUM_THREADS",
-    "MKL_NUM_THREADS",
-    "VECLIB_MAXIMUM_THREADS",
-    "NUMEXPR_NUM_THREADS",
-):
-    os.environ.setdefault(_env_var, "1")
+pin_blas_threads()
 
 import argparse
 import base64
@@ -42,11 +35,12 @@ from tenacity import (
     wait_random_exponential,
 )
 
-import fit_subsampled_gcm as fsg
-import subsample_human_mds as shm
+import fit_gcm
+import fit_mds
+from rocklib.loaders import N_IGNEOUS, ROCKS_TABLE_PATH, load_rock_table
+from rocklib.logprobs import load_number_map, ratings_from_top_logprobs
 
 IMAGE_FOLDER = Path("data/360 Rocks")
-NUMBER_MAP_PATH = Path("number_map.json")
 DEFAULT_OUTPUT_DIR = Path("output/gpt4o_dimension_ratings")
 
 # 7 normative dimensions in canonical TARGET_DIM_COLUMNS order:
@@ -136,9 +130,6 @@ GPT4O_MDS_SOLUTIONS = [
     ("GPT-4o baseline (argmax-int, ML-MDS)", Path("data/MDS Solutions/ml_argmax_int_baseline_8d_rotated.txt")),
 ]
 
-VALID_DIGITS = {str(d): d for d in range(1, 10)}
-
-
 def load_image_b64_cache(rock_ids: list[str]) -> dict[str, str]:
     """Pre-encode all 360 rock JPEGs into base64 strings once."""
     cache: dict[str, str] = {}
@@ -183,37 +174,6 @@ def create_messages(dim_spec: tuple, rock_id: str, img_cache: dict[str, str]) ->
             ],
         },
     ]
-
-
-def compute_ratings_from_top_logprobs(
-    top_logprobs: list[dict], number_map: dict[str, int]
-) -> tuple[float, int]:
-    """Compute logprob-weighted average (matching get_similarities.py) and argmax integer."""
-    ratings = np.arange(1, 10, dtype=float)
-    weights = np.zeros(9, dtype=float)
-    best_digit = 0
-    best_lp = -np.inf
-
-    for entry in top_logprobs:
-        tok_raw = entry["token"]
-        lp = float(entry["logprob"])
-        if tok_raw in VALID_DIGITS and lp > best_lp:
-            best_lp = lp
-            best_digit = VALID_DIGITS[tok_raw]
-
-        tok = tok_raw.strip().lower()
-        mapped = number_map.get(tok, tok)
-        try:
-            idx = int(mapped) - 1
-            if 0 <= idx < 9:
-                weights[idx] += float(np.exp(lp))
-        except Exception:
-            continue
-
-    weighted_avg = float(np.average(ratings, weights=weights)) if weights.sum() > 0 else float("nan")
-    if best_digit == 0 and weights.sum() > 0:
-        best_digit = int(np.argmax(weights)) + 1
-    return weighted_avg, int(best_digit)
 
 
 def _log_retry(retry_state) -> None:
@@ -278,7 +238,7 @@ def collect_ratings(
     raw_jsonl = output_dir / "raw_responses.jsonl"
     raw_jsonl_gz = output_dir / "raw_responses.jsonl.gz"
 
-    number_map = json.loads(NUMBER_MAP_PATH.read_text(encoding="utf-8"))
+    number_map = load_number_map()
     existing = load_existing_records(raw_jsonl, raw_jsonl_gz)
 
     tasks = [
@@ -308,7 +268,7 @@ def collect_ratings(
                 {"token": lp.token, "logprob": float(lp.logprob)}
                 for lp in resp.choices[0].logprobs.content[0].top_logprobs
             ]
-            w_avg, argmax_int = compute_ratings_from_top_logprobs(top_lps, number_map)
+            w_avg, argmax_int = ratings_from_top_logprobs(top_lps, number_map)
             return {
                 "rock": rid,
                 "dimension": dim_spec[0],
@@ -379,8 +339,8 @@ def collect_ratings(
     wide_df = pd.DataFrame(wide_data, index=rock_ids)
     wide_df.index.name = "Rock"
 
-    shm.atomic_write_dataframe(long_df, output_dir / "dimension_ratings_long.csv", index=False)
-    shm.atomic_write_dataframe(wide_df, output_dir / "dimension_ratings_wide.csv", index=True)
+    long_df.to_csv(output_dir / "dimension_ratings_long.csv", index=False)
+    wide_df.to_csv(output_dir / "dimension_ratings_wide.csv", index=True)
     return long_df, wide_df
 
 
@@ -406,9 +366,9 @@ def rotate_and_evaluate(
 
     # Z-score GPT-4o's 7 direct ratings and pad with 1 zero column for Dim 8
     gpt_z = (gpt_arr - gpt_arr.mean(axis=0)) / gpt_arr.std(axis=0, ddof=0)
-    gpt_target_8d = np.pad(gpt_z, ((0, 0), (0, shm.N_DIMENSIONS - gpt_z.shape[1])))
+    gpt_target_8d = np.pad(gpt_z, ((0, 0), (0, fit_mds.N_DIMENSIONS - gpt_z.shape[1])))
 
-    probs, freqs, train_idx, m_cat = fsg.load_categorization_data()
+    probs, freqs, train_idx, m_cat = fit_gcm.load_categorization_data()
     rows = []
 
     print("\n=== Rotating 8 GPT-4o MDS Solutions onto GPT-4o's Own 7 Ratings & Fitting GCMs ===")
@@ -417,7 +377,7 @@ def rotate_and_evaluate(
             print(f"  Skipping missing {src_path}")
             continue
         X_hum7 = np.loadtxt(src_path)
-        X_gpt7 = shm.rotate_orthogonal_procrustes(X_hum7, gpt_target_8d)
+        X_gpt7 = fit_mds.rotate_orthogonal_procrustes(X_hum7, gpt_target_8d)
 
         # Save newly rotated MDS solution alongside existing ones
         out_path = src_path.with_name(src_path.stem + "_onto_gpt4o7.txt")
@@ -434,11 +394,11 @@ def rotate_and_evaluate(
         r_gpt7_vs_hum = [float(np.corrcoef(X_gpt7[:, d], human_ratings_arr[:, d])[0, 1]) for d in range(7)]
 
         # GCM fits (Core + Weighted 8D) on both rotations
-        core_hum = fsg.fit_core_gcm(X_hum7[: fsg.N_IGNEOUS], probs, freqs, train_idx, m_cat)
-        w8_hum = fsg.fit_weighted_8d_gcm(X_hum7[: fsg.N_IGNEOUS], probs, freqs, train_idx, m_cat, core_fit=core_hum, seed=seed)
+        core_hum = fit_gcm.fit_core_gcm(X_hum7[:N_IGNEOUS], probs, freqs, train_idx, m_cat)
+        w8_hum = fit_gcm.fit_weighted_8d_gcm(X_hum7[:N_IGNEOUS], probs, freqs, train_idx, m_cat, core_fit=core_hum, seed=seed)
 
-        core_gpt = fsg.fit_core_gcm(X_gpt7[: fsg.N_IGNEOUS], probs, freqs, train_idx, m_cat)
-        w8_gpt = fsg.fit_weighted_8d_gcm(X_gpt7[: fsg.N_IGNEOUS], probs, freqs, train_idx, m_cat, core_fit=core_gpt, seed=seed)
+        core_gpt = fit_gcm.fit_core_gcm(X_gpt7[:N_IGNEOUS], probs, freqs, train_idx, m_cat)
+        w8_gpt = fit_gcm.fit_weighted_8d_gcm(X_gpt7[:N_IGNEOUS], probs, freqs, train_idx, m_cat, core_fit=core_gpt, seed=seed)
 
         print(
             f"  {label:40s} | "
@@ -468,13 +428,13 @@ def rotate_and_evaluate(
                     "mean_r6_vs_human_ratings": float(np.mean(r_vs_h[:6])),
                     "r_xprime_vs_human_ratings": r_vs_h[6],
                     "mean_r7_vs_human_ratings": float(np.mean(r_vs_h)),
-                    **{f"w{d + 1}": w8_r[f"w{d + 1}"] for d in range(shm.N_DIMENSIONS)},
+                    **{f"w{d + 1}": w8_r[f"w{d + 1}"] for d in range(fit_mds.N_DIMENSIONS)},
                     "mds_file": fpath.as_posix(),
                 }
             )
 
     comp_df = pd.DataFrame(rows)
-    shm.atomic_write_dataframe(comp_df, output_dir / "mds_rotation_gcm_comparison.csv", index=False)
+    comp_df.to_csv(output_dir / "mds_rotation_gcm_comparison.csv", index=False)
     print(f"\nSaved comparison CSV -> {output_dir / 'mds_rotation_gcm_comparison.csv'}")
     return comp_df
 
@@ -491,8 +451,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    human_table = pd.read_csv(shm.ROCKS_TABLE_PATH, index_col=0)
-    rock_ids, ratings_df, _ = shm.load_rock_table(shm.ROCKS_TABLE_PATH)
+    human_table = pd.read_csv(ROCKS_TABLE_PATH, index_col=0)
+    rock_ids, ratings_df, _ = load_rock_table(fit_mds.TARGET_DIM_COLUMNS, fit_mds.N_DIMENSIONS, ROCKS_TABLE_PATH)
     human_ratings_arr = ratings_df.to_numpy(dtype=float)
 
     if args.rotate_only:
