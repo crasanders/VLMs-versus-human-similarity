@@ -756,42 +756,63 @@ def _cmd_vlm(args: argparse.Namespace) -> None:
     iu = np.triu_indices(N_ROCKS, 1)
 
     if args.rating_type == "weighted":
-        for idx, (name, kind, sim_csv, out_txt, old_txt) in enumerate(VLM_WEIGHTED_MODELS):
+        for idx, (name, kind, sim_csv, out_ml_txt, _) in enumerate(VLM_WEIGHTED_MODELS):
             if not sim_csv.exists():
                 print(f"{name:24s} | skipped (missing {sim_csv})")
                 continue
-            if args.only_missing and out_txt.exists():
-                print(f"{name:24s} | cached  -> {out_txt}")
-                continue
+            out_nm_txt = out_ml_txt.with_name(out_ml_txt.name.replace("ml_", "nonmetric_", 1))
             S = load_similarity_matrix(kind, sim_csv, rock_ids)
             mask = ~np.isnan(S)
             np.fill_diagonal(mask, False)
-            t0 = time.perf_counter()
-            res = fit_ml_mds(
-                mean_sim=np.where(mask, S, 0.0),
-                cnts=mask.astype(int),
-                mask=mask,
-                n_components=N_DIMENSIONS,
-                n_init=args.n_init,
-                max_iter=args.max_iter,
-                mds_seed=args.seed + idx,
-            )
-            rotated = rotate_orthogonal_procrustes(res["X"], target_8d)
-            out_txt.parent.mkdir(parents=True, exist_ok=True)
-            np.savetxt(out_txt, rotated, fmt="%.8f")
 
-            valid = mask[iu]
-            s_obs = S[iu][valid]
-            d_new = euclidean_distances(rotated)[iu][valid]
-            slope, intercept = np.polyfit(-d_new, s_obs, 1)
-            pct_var = 100.0 * (1.0 - np.sum((s_obs - (intercept - slope * d_new)) ** 2) / np.sum((s_obs - s_obs.mean()) ** 2))
-            r_dims = [float(np.corrcoef(rotated[:, d], ratings_arr[:, d])[0, 1]) for d in range(len(TARGET_DIM_COLUMNS))]
-            r_pub = float(np.corrcoef(pdist(rotated), pdist(pub_human))[0, 1])
-            print(
-                f"{name:24s} | saved -> {out_txt} | {time.perf_counter() - t0:.1f}s (iter={res['n_iter']}) | "
-                f"%Var(sim)={pct_var:.2f}% | r_pub={r_pub:.4f} | mean_r7={np.mean(r_dims):.4f}",
-                flush=True,
-            )
+            if args.method in ("ml", "both") and not (args.only_missing and out_ml_txt.exists()):
+                t0 = time.perf_counter()
+                res = fit_ml_mds(
+                    mean_sim=np.where(mask, S, 0.0),
+                    cnts=mask.astype(int),
+                    mask=mask,
+                    n_components=N_DIMENSIONS,
+                    n_init=args.n_init,
+                    max_iter=args.max_iter,
+                    mds_seed=args.seed + idx,
+                )
+                rotated = rotate_orthogonal_procrustes(res["X"], target_8d)
+                out_ml_txt.parent.mkdir(parents=True, exist_ok=True)
+                np.savetxt(out_ml_txt, rotated, fmt="%.8f")
+                valid = mask[iu]
+                s_obs = S[iu][valid]
+                d_new = euclidean_distances(rotated)[iu][valid]
+                slope, intercept = np.polyfit(-d_new, s_obs, 1)
+                pct_var = 100.0 * (1.0 - np.sum((s_obs - (intercept - slope * d_new)) ** 2) / np.sum((s_obs - s_obs.mean()) ** 2))
+                r_dims = [float(np.corrcoef(rotated[:, d], ratings_arr[:, d])[0, 1]) for d in range(len(TARGET_DIM_COLUMNS))]
+                r_pub = float(np.corrcoef(pdist(rotated), pdist(pub_human))[0, 1])
+                print(
+                    f"{name:24s} [ML] | saved -> {out_ml_txt} | {time.perf_counter() - t0:.1f}s (iter={res['n_iter']}) | "
+                    f"%Var(sim)={pct_var:.2f}% | r_pub={r_pub:.4f} | mean_r7={np.mean(r_dims):.4f}",
+                    flush=True,
+                )
+
+            if args.method in ("nonmetric", "both") and not (args.only_missing and out_nm_txt.exists()):
+                t0 = time.perf_counter()
+                res_nm = fit_metric_init_nonmetric_smacof(
+                    mean_sim=np.where(mask, S, 0.0),
+                    mask=mask,
+                    n_components=N_DIMENSIONS,
+                    n_init_metric=args.n_init,
+                    max_iter=args.max_iter,
+                    eps=args.eps,
+                    metric_seed=args.seed + idx,
+                    nonmetric_seed=args.seed + 100 + idx,
+                )
+                rotated_nm = rotate_orthogonal_procrustes(res_nm["X"], target_8d)
+                out_nm_txt.parent.mkdir(parents=True, exist_ok=True)
+                np.savetxt(out_nm_txt, rotated_nm, fmt="%.8f")
+                r_dims = [float(np.corrcoef(rotated_nm[:, d], ratings_arr[:, d])[0, 1]) for d in range(len(TARGET_DIM_COLUMNS))]
+                print(
+                    f"{name:24s} [NM] | saved -> {out_nm_txt} | {time.perf_counter() - t0:.1f}s | "
+                    f"stress1={res_nm['stress1_nonmetric_primary']:.5f} | mean_r7={np.mean(r_dims):.4f}",
+                    flush=True,
+                )
         return
 
     # Argmax-integer extraction + nonmetric and/or ML-MDS
