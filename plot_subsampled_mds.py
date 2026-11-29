@@ -323,7 +323,7 @@ def plot_vs_published_human_mds(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--mode", choices=["metric", "nonmetric"], default="nonmetric", help="MDS mode (default: nonmetric)")
+    parser.add_argument("--mode", choices=["metric", "nonmetric", "ml"], default="ml", help="MDS mode (default: ml)")
     parser.add_argument("--pct", type=int, default=100, help="Sampling percentage (default: 100)")
     parser.add_argument("--rep", type=int, default=None, help="Replicate index (default: pick randomly)")
     parser.add_argument("--input-dir", type=Path, default=DEFAULT_INPUT_DIR, help=f"Subsampling root (default: {DEFAULT_INPUT_DIR})")
