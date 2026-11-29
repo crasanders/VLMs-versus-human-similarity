@@ -738,9 +738,10 @@ def _cmd_table2(args: argparse.Namespace) -> None:
 
 
 def _cmd_fig6(args: argparse.Namespace) -> None:
-    """Generate reworked Figure 6 (2x3 Core GCM predicted vs. observed scatterplots on 8D ML-MDS)."""
+    """Generate reworked Figure 6 (Core GCM) or Figure A4 (Weighted 8D GCM) scatterplots on 8D ML-MDS."""
     probs, freqs, train_idx, m_cat = load_categorization_data()
     rock_ids = load_igneous_rock_ids()
+    human_ml_360 = load_mds_coords(HUMAN_100_ML_MDS_PATH)
     true_cats = np.arange(N_IGNEOUS) // 12
     cat_names = [rock_ids[c * 12].split("_")[1] for c in range(N_CATEGORIES)]
 
@@ -750,12 +751,12 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
         raise AssertionError("True category indices do not match traincoverage.dat category labels")
 
     panels = [
-        ("Human ML-MDS", HUMAN_100_ML_MDS_PATH),
-        ("GPT-4o (encourage middle)", GPT4O_ENCOURAGE_ML_MDS_PATH),
-        ("Llama-4-Scout-109B/17B", LLAMA4_ML_MDS_PATH),
-        ("Qwen2.5-VL-72B", QWEN72B_ML_MDS_PATH),
-        ("Gemma-3-27B", GEMMA27B_ML_MDS_PATH),
-        ("CLIP (EVA02-E/14-plus)", CLIP_EVA_ML_MDS_PATH),
+        ("Human ML-MDS", HUMAN_100_ML_MDS_PATH, False),
+        ("GPT-4o (encourage middle)", GPT4O_ENCOURAGE_ML_MDS_PATH, True),
+        ("Llama-4-Scout-109B/17B", LLAMA4_ML_MDS_PATH, True),
+        ("Qwen2.5-VL-72B", QWEN72B_ML_MDS_PATH, True),
+        ("Gemma-3-27B", GEMMA27B_ML_MDS_PATH, True),
+        ("CLIP (EVA02-E/14-plus)", CLIP_EVA_ML_MDS_PATH, True),
     ]
 
     # Perceptually balanced 10-category palette (no pale yellow, equal visual salience across all categories)
@@ -779,11 +780,22 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
     incorrect_mask = np.ones((N_IGNEOUS, N_CATEGORIES), dtype=bool)
     incorrect_mask[np.arange(N_IGNEOUS), true_cats] = False
 
-    for ax, (title, mds_path) in zip(axes.flat, panels):
-        coords_120 = load_mds_coords(mds_path, n_rows=N_IGNEOUS)
-        fit = fit_core_gcm(coords_120, probs, freqs, train_idx, m_cat)
-        dist_raw = np.sqrt(np.sum((coords_120[:, None, :] - coords_120[train_idx][None, :, :]) ** 2, axis=-1))
-        pred_probs = gcm_probabilities(fit["c"] * dist_raw, m_cat, fit["gamma"], fit["eps"])
+    for idx, (ax, (title, mds_path, align_to_human)) in enumerate(zip(axes.flat, panels)):
+        coords_360 = load_mds_coords(mds_path)
+        if align_to_human:
+            coords_360 = rotate_orthogonal_procrustes(coords_360, human_ml_360)
+        coords_120 = coords_360[:N_IGNEOUS]
+        core_fit = fit_core_gcm(coords_120, probs, freqs, train_idx, m_cat)
+        if args.gcm_model == "core":
+            fit = core_fit
+            dist_raw = np.sqrt(np.sum((coords_120[:, None, :] - coords_120[train_idx][None, :, :]) ** 2, axis=-1))
+            pred_probs = gcm_probabilities(fit["c"] * dist_raw, m_cat, fit["gamma"], fit["eps"])
+        else:
+            fit = fit_weighted_8d_gcm(coords_120, probs, freqs, train_idx, m_cat, core_fit=core_fit, seed=args.seed + idx)
+            weights = np.array([fit[f"w{d + 1}"] for d in range(N_DIMENSIONS)], dtype=float)
+            diff_sq = (coords_120[:, None, :] - coords_120[train_idx][None, :, :]) ** 2
+            dist_w = np.sqrt(np.maximum(np.sum(diff_sq * weights[None, None, :], axis=-1), 0.0))
+            pred_probs = gcm_probabilities(fit["c"] * dist_w, m_cat, fit["gamma"], fit["eps"])
 
         ax.set_facecolor("white")
         ax.grid(True, color="#E5E7EB", linewidth=0.6, zorder=0)
@@ -882,12 +894,17 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
     )
 
     fig.subplots_adjust(left=0.06, right=0.99, top=0.94, bottom=0.12, wspace=0.12, hspace=0.20)
-    out_stem = args.output_stem
+    if args.output_stem is not None:
+        out_stem = args.output_stem
+    elif args.gcm_model == "core":
+        out_stem = Path("Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/gcm_scatterplots_ml")
+    else:
+        out_stem = Path("Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/gcm_scatterplots_w8d_ml")
     out_stem.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_stem.with_suffix(".png"), dpi=300, bbox_inches="tight", facecolor="white")
     fig.savefig(out_stem.with_suffix(".pdf"), bbox_inches="tight", facecolor="white")
     plt.close(fig)
-    print(f"Saved reworked Figure 6 -> {out_stem.with_suffix('.png')} and {out_stem.with_suffix('.pdf')}")
+    print(f"Saved {args.gcm_model} GCM scatterplots -> {out_stem.with_suffix('.png')} and {out_stem.with_suffix('.pdf')}")
 
 
 def parse_args() -> argparse.Namespace:
@@ -913,12 +930,10 @@ def parse_args() -> argparse.Namespace:
     p_sup.add_argument("--n-restarts", type=int, default=15)
     p_sup.add_argument("--seed", type=int, default=42)
 
-    p_f6 = sub.add_parser("fig6", help="Render reworked Figure 6 (2x3 Core GCM scatterplots on 8D ML-MDS)")
-    p_f6.add_argument(
-        "--output-stem",
-        type=Path,
-        default=Path("Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/gcm_scatterplots_ml"),
-    )
+    p_f6 = sub.add_parser("fig6", help="Render reworked Figure 6 (Core) or Figure A4 (Weighted 8D) GCM scatterplots on 8D ML-MDS")
+    p_f6.add_argument("--gcm-model", choices=("core", "weighted8d"), default="core")
+    p_f6.add_argument("--seed", type=int, default=42)
+    p_f6.add_argument("--output-stem", type=Path, default=None)
     return parser.parse_args()
 
 
