@@ -120,8 +120,8 @@ DIMENSIONS = [
 
 # All 8 full-data GPT-4o 8D MDS solutions
 GPT4O_MDS_SOLUTIONS = [
-    ("GPT-4o encourage (weighted, nonmetric)", Path("data/MDS Solutions/rotated_encourage_8d_onto_norm7.txt")),
-    ("GPT-4o baseline (weighted, nonmetric)", Path("data/MDS Solutions/rotated_baseline_8d_onto_norm7.txt")),
+    ("GPT-4o encourage (weighted, nonmetric)", Path("data/MDS Solutions/nonmetric_encourage_8d_rotated.txt")),
+    ("GPT-4o baseline (weighted, nonmetric)", Path("data/MDS Solutions/nonmetric_baseline_8d_rotated.txt")),
     ("GPT-4o encourage (weighted, ML-MDS)", Path("data/MDS Solutions/ml_encourage_8d_rotated.txt")),
     ("GPT-4o baseline (weighted, ML-MDS)", Path("data/MDS Solutions/ml_baseline_8d_rotated.txt")),
     ("GPT-4o encourage (argmax-int, nonmetric)", Path("data/MDS Solutions/nonmetric_argmax_int_encourage_8d_rotated.txt")),
@@ -129,6 +129,9 @@ GPT4O_MDS_SOLUTIONS = [
     ("GPT-4o encourage (argmax-int, ML-MDS)", Path("data/MDS Solutions/ml_argmax_int_encourage_8d_rotated.txt")),
     ("GPT-4o baseline (argmax-int, ML-MDS)", Path("data/MDS Solutions/ml_argmax_int_baseline_8d_rotated.txt")),
 ]
+
+HUMAN_ML_MDS_PATH = Path("output/human_mds_subsampling/ml/mds_solutions/mds_pct100_rep00.csv")
+HUMAN_NONMETRIC_MDS_PATH = Path("output/human_mds_subsampling/nonmetric/mds_solutions/mds_pct100_rep00.csv")
 
 def load_image_b64_cache(rock_ids: list[str]) -> dict[str, str]:
     """Pre-encode all 360 rock JPEGs into base64 strings once."""
@@ -436,6 +439,52 @@ def rotate_and_evaluate(
     comp_df = pd.DataFrame(rows)
     comp_df.to_csv(output_dir / "mds_rotation_gcm_comparison.csv", index=False)
     print(f"\nSaved comparison CSV -> {output_dir / 'mds_rotation_gcm_comparison.csv'}")
+
+    # Direct column-wise correlations of self-rotated GPT-4o MDS against matching Human 8D MDS
+    # (zero human calibration; |r| reported for unrated orthogonal residual D8)
+    human_targets = {
+        "ML-MDS": HUMAN_ML_MDS_PATH,
+        "nonmetric": HUMAN_NONMETRIC_MDS_PATH,
+    }
+    mds_corr_rows = []
+    print("\n=== Self-Rotated GPT-4o MDS vs. Human 8D MDS (Zero Human Calibration; |r| for D8) ===")
+    for label, src_path in GPT4O_MDS_SOLUTIONS:
+        out_path = src_path.with_name(src_path.stem + "_onto_gpt4o7.txt")
+        if not out_path.exists():
+            continue
+        mds_type = "ML-MDS" if "ML-MDS" in label else "nonmetric"
+        target_path = human_targets[mds_type]
+        if not target_path.exists():
+            continue
+        X_gpt7 = np.loadtxt(out_path)
+        H = pd.read_csv(target_path, index_col=0).to_numpy(dtype=float)
+        rs_signed = [float(np.corrcoef(X_gpt7[:, d], H[:, d])[0, 1]) for d in range(fit_mds.N_DIMENSIONS)]
+        rs_display = rs_signed[:7] + [abs(rs_signed[7])]
+        mean_8 = float(np.mean(rs_display))
+        mean_7 = float(np.mean(rs_signed[:7]))
+        print(
+            f"  {label:40s} | "
+            + " ".join(f"{r:.3f}" for r in rs_display)
+            + f" | Mean8={mean_8:.3f} (Mean7={mean_7:.3f}, signed D8={rs_signed[7]:+.3f})"
+        )
+        mds_corr_rows.append(
+            {
+                "model": label,
+                "mds_method": mds_type,
+                **{f"D{d + 1}": rs_display[d] for d in range(fit_mds.N_DIMENSIONS)},
+                "D8_signed": rs_signed[7],
+                "mean_8d": mean_8,
+                "mean_7d": mean_7,
+                "mds_file": out_path.as_posix(),
+                "human_target": target_path.as_posix(),
+            }
+        )
+    if mds_corr_rows:
+        corr_df = pd.DataFrame(mds_corr_rows)
+        corr_path = output_dir / "self_rotated_vs_human_mds.csv"
+        corr_df.to_csv(corr_path, index=False)
+        print(f"Saved self-rotated MDS correlation CSV -> {corr_path}")
+
     return comp_df
 
 
