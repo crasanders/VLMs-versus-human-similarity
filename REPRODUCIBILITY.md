@@ -128,13 +128,13 @@ python fit_gcm.py subsample --source gpt4o-noisy --replot-only
 | **Figure 6** (`fig:gcm_scatterplots`) | 2×3 Core GCM ($P=3$) predicted vs. observed classification scatterplots on 8D ML-MDS | `python fit_gcm.py fig6 --gcm-model core` | `Figures/gcm_scatterplots_ml.{png,pdf}` |
 | **Figure 7** (`fig:subsampling_ml_3way`) | Cell-based ML-MDS Core GCM ($P=3$) %Var subsampling curves on `% of Complete 360×360 Matrix Observed`: Noiseless GPT-4o (`10%–100%`), Noisy GPT-4o ($T=5.5$, fixed $n_{ij}=2$ draws/cell; `10%–100%`), and Human Responses (`10%–80%` + `83.3%`) | `python run_cell_subsampling_fig7.py --workers 10 --n-init 3 --fixed-n 2` (or `--replot-only`) | `output/cell_subsampling_fig7/cell_subsampling_summary.csv`, `Figures/gcm_core_ml_3way.png` |
 | **Figures 8–9** (`fig:face_human_mds`, `fig:face_gpt4o_mds`) | Human & GPT-4o 4D MDS solutions for the 34 schematic faces (Nosofsky, 1991) | `python fast_model_face_mds.py --similarities output/gpt4o/face_similarities.csv --output-folder output/face_mds_gpt4o --model-name GPT-4o` | `Figures/face_human_mds_space.png`, `Figures/face_gpt4o_mds_space.png` |
-| **Table 3** (`tab:face_gcm_fits`) | Nosofsky (1991) 6-parameter probit GCM fits for Human, GPT-4o, Decisions (`gpt-6-luna`), and Jev 4D face MDS | `fast_model_face_gcm.py` (`fit_gcm` on Human, GPT-4o, Decisions, Jev 4D MDS) | `output/face_mds/gcm_summary.csv`, `main.tex` |
+| **Table 3 & Table A5** (`tab:face_gcm_fits`, `tab:face_gcm_params`) | Core ($P=3$) & Weighted 4D ($P=6$) probit GCM fits + full fitted parameters ($c, b, \sigma, w_1\text{--}w_4$) for Human, GPT-4o, GPT-6 Luna (Decisions), and Jev 4D face MDS (All Subjects, $N_i=160$) | `python fast_model_face_gcm.py` | `output/face_mds/gcm_summary.csv`, `output/face_mds/gcm_predictions.csv`, `main.tex` |
 | **Table A1** (`tab:procrustes_10d_gpt`) | 10D GPT-4o ML-MDS Procrustes correlations onto Human 8D ML-MDS | `fit_mds.rotate_orthogonal_procrustes()` on `data/MDS Solutions/ml_{encourage,baseline}_10d_raw.txt` | `main.tex` |
 | **Figure A4** (`fig:gcm_scatterplots_supl`) | 2×3 Weighted 8D GCM ($P=10$) predicted vs. observed classification scatterplots on Procrustes-aligned 8D ML-MDS | `python fit_gcm.py fig6 --gcm-model weighted8d` | `Figures/gcm_scatterplots_w8d_ml.{png,pdf}` |
 | **Figure A5** (`fig:gpt4o_procrustes_dims_10`) | 10D ML-MDS Procrustes alignment: GPT-4o (encourage middle, 10D) vs. Human 8D ML-MDS | `python make_mds_correlation_plots.py --model-mds "data/MDS Solutions/ml_encourage_10d_raw.txt" --prefix ml_gpt4o360_encourage_10d_onto_human_ml_norm7` | `Figures/ml_gpt4o360_encourage_10d_onto_human_ml_norm7-dim{1..8}.png` |
 | **Tables A2–A3** (`tab:nonmetric_procrustes`, `tab:nonmetric_gcm_fits`) | Nonmetric MDS Procrustes correlations (vs. Human 8D nonmetric MDS, incl. self-rotated GPT-4o) & Core ($P=3$) / Weighted 8D ($P=10$) GCM fits | `python fit_gcm.py table2 --mds-method nonmetric` + `python collect_gpt4o_dimension_ratings.py --rotate-only` | `output/human_mds_subsampling/gcm/table2_nonmetric_gcm_fits.csv`, `output/gpt4o_dimension_ratings/self_rotated_vs_human_mds.csv` |
 | **Figure A6** (`fig:gcm_scatterplots_selfrot`) | 1×2 Weighted 8D GCM ($P=10$) scatterplots for GPT-4o 8D ML-MDS rotated onto GPT-4o's own 7 direct dimension ratings | `python fit_gcm.py fig6 --gcm-model weighted8d --panel-set self-rot` | `Figures/gcm_scatterplots_gpt4o_selfrot_w8d.{png,pdf}` |
-| **Table A5** (`tab:model_characteristics`) | Inventory of all evaluated models (checkpoints, architectures, parameter counts, release dates, pretraining datasets) | Verified from `embed_clip.py`, `embed_vision.py`, and model technical reports | `main.tex` |
+| **Table A6** (`tab:model_characteristics`) | Inventory of all evaluated models (checkpoints, architectures, parameter counts, release dates, pretraining datasets) | Verified from `embed_clip.py`, `embed_vision.py`, and model technical reports | `main.tex` |
 | **Subsampled MDS Diagnostics** | 2×2 rock-thumbnail MDS plots, pairwise distance & normative-dim correlation diagnostics | `python plot_subsampled_mds.py --mode ml --pct 100 --rep 0` | `output/human_mds_subsampling/plots/ml_pct100_rep00/` |
 
 ---
@@ -155,8 +155,8 @@ python fast_model_face_mds.py --similarities output/jev/face_similarities.csv --
 python fast_model_face_mds.py --similarities output/gpt4o/face_similarities.csv --output-folder output/face_mds_gpt4o --model-name GPT-4o
 python fast_model_face_mds.py --similarities output/openai_decisions/face_similarities.csv --output-folder output/face_mds_decisions --model-name Decisions
 
-# 4. Fit Nosofsky (1991) 6-parameter probit GCM to human face classification data
-python fast_model_face_gcm.py                            # Jev + Human -> output/face_mds/gcm_summary.csv
+# 4. Fit Core (P=3) and Weighted 4D (P=6) probit GCM to All-Subjects face classification data
+python fast_model_face_gcm.py                            # Human, GPT-4o, Decisions, Jev -> output/face_mds/gcm_summary.csv
 
 # 5. Direct VLM face classification baseline
 python fast_model_face_classification.py                 # -> output/jev/face_classifications.csv
