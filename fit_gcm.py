@@ -482,6 +482,69 @@ def _plot_2panel_curves(
     save_fig(fig, out_stem)
 
 
+def _plot_1panel_pctvar_curves(
+    series_specs: list[tuple[pd.DataFrame, str, str, str]],
+    xlabel: str,
+    out_stem: Path,
+    right_margin_labels: bool = True,
+) -> None:
+    """Single-panel %Var subsampling figure (no figure title or panel title)."""
+    apply_plot_style()
+    rng_jitter = np.random.default_rng(123)
+    pill = dict(boxstyle="round,pad=0.16", facecolor=SURFACE, edgecolor="none", alpha=0.88)
+
+    fig, ax = plt.subplots(1, 1, figsize=(7.2, 5.2))
+    for df_s, color, label, marker in series_specs:
+        plot_subsampling_curve(ax, df_s, "pct_var", color, label, rng_jitter, marker=marker)
+
+    finish_subsampling_axis(
+        ax,
+        "% Variance Accounted For (higher is better)",
+        "",
+        is_bic=False,
+        xlabel=xlabel,
+        xlim=(4, 115) if right_margin_labels else (4, 106),
+    )
+
+    if right_margin_labels:
+        # Sort endpoints descending to avoid label collisions when two curves converge at 100%
+        endpoints = [
+            (float(df_s.loc[df_s["pct"] == 100, "pct_var"].mean()), color)
+            for df_s, color, _label, _marker in series_specs
+        ]
+        # Simple vertical separation in points if top two endpoints are within 1.5 percentage points
+        offsets = [0.0] * len(endpoints)
+        if len(endpoints) >= 2 and abs(endpoints[0][0] - endpoints[1][0]) < 1.5:
+            if endpoints[0][0] >= endpoints[1][0]:
+                offsets[0], offsets[1] = 5.5, -5.5
+            else:
+                offsets[0], offsets[1] = -5.5, 5.5
+        for (m100, color), dy in zip(endpoints, offsets):
+            ax.annotate(
+                f"{m100:.1f}%",
+                (100, m100),
+                textcoords="offset points",
+                xytext=(6, dy),
+                ha="left",
+                va="center",
+                fontsize=8.6,
+                fontweight="bold",
+                color=color,
+                bbox=pill,
+                zorder=6,
+            )
+
+    ax.legend(
+        loc="lower right",
+        frameon=True,
+        facecolor=SURFACE,
+        edgecolor=GRID,
+        fontsize=9.2,
+    )
+    fig.tight_layout()
+    save_fig(fig, out_stem)
+
+
 def _generate_human_plots(fits_df: pd.DataFrame, bench_df: pd.DataFrame, plots_dir: Path) -> None:
     core_df = fits_df[fits_df["gcm_model"] == "core"]
     w8_df = fits_df[fits_df["gcm_model"] == "weighted8d"]
@@ -563,15 +626,12 @@ def _generate_noisy_gpt4o_plots(noisy_df: pd.DataFrame, clean_df: pd.DataFrame, 
         c_ml = clean_df[(clean_df["gcm_model"] == gcm_model) & (clean_df["mds_mode"] == "ml")]
         n_sub = noisy_df[noisy_df["gcm_model"] == gcm_model]
         h_sub = hum_df[hum_df["gcm_model"] == gcm_model]
-        _plot_2panel_curves(
+        _plot_1panel_pctvar_curves(
             [
-                (c_ml, GPT4O_COLOR, "GPT-4o encourage (noiseless weighted avg, ML-MDS)", "D"),
-                (n_sub[n_sub["mds_mode"] == "ml"], METRIC_COLOR, f"GPT-4o encourage (noisy T={temperature:.1f}, human trials, ML-MDS)", "s"),
-                (h_sub[h_sub["mds_mode"] == "ml"], ML_COLOR, "Human (117,645 trials, ML-MDS)", "o"),
+                (c_ml, GPT4O_COLOR, "Noiseless GPT-4o (encourage middle)", "D"),
+                (n_sub[n_sub["mds_mode"] == "ml"], METRIC_COLOR, "Noisy GPT-4o (encourage middle)", "s"),
+                (h_sub[h_sub["mds_mode"] == "ml"], ML_COLOR, "Human Responses", "o"),
             ],
-            [],
-            f"{prefix} (ML-MDS, 7-Dim Rotated): Effect of Injecting Human-Matched Noise (T={temperature:.1f}) & Sparsity into GPT-4o",
-            (f"A. {prefix} BIC (ML-MDS)", f"B. {prefix} %Var (ML-MDS)"),
             "% of Similarity Data",
             plots_dir / f"gcm_{slug}_ml_3way",
             right_margin_labels=True,
