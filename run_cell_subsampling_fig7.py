@@ -429,6 +429,7 @@ def main() -> None:
     parser.add_argument("--temperature", type=float, default=5.5)
     parser.add_argument("--fixed-n", type=int, default=2, help="Fixed number of noisy draws per cell for Noisy GPT-4o")
     parser.add_argument("--rerun-noisy", action="store_true", help="Drop cached noisy_gpt4o_cell rows and recompute them")
+    parser.add_argument("--force", action="store_true", help="Drop all cached human_cell and noisy_gpt4o_cell rows and recompute")
     parser.add_argument("--replot-only", action="store_true")
     args = parser.parse_args()
 
@@ -440,7 +441,7 @@ def main() -> None:
         return
 
     reused_rows = _load_reused_rows()
-    existing_df = pd.read_csv(FITS_CSV) if FITS_CSV.exists() else pd.DataFrame()
+    existing_df = pd.read_csv(FITS_CSV) if (FITS_CSV.exists() and not args.force) else pd.DataFrame()
     if args.rerun_noisy and not existing_df.empty:
         existing_df = existing_df[existing_df["source"] != "noisy_gpt4o_cell"].copy()
     done_keys: set[tuple[str, float, int]] = set()

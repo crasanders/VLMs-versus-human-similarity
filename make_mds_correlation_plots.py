@@ -15,8 +15,8 @@ import matplotlib.pyplot as plt
 from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 import numpy as np
 
-from fit_mds import rotate_orthogonal_procrustes
-from rocklib.loaders import load_mds_coords
+from fit_mds import TARGET_DIM_COLUMNS, rotate_orthogonal_procrustes
+from rocklib.loaders import load_mds_coords, load_rock_table
 
 DEFAULT_MODEL_MDS = Path("data/MDS Solutions/ml_encourage_8d_rotated.txt")
 DEFAULT_HUMAN_MDS = Path("output/human_mds_subsampling/ml/mds_solutions/mds_pct100_rep00.csv")
@@ -150,9 +150,12 @@ def main() -> None:
     else:
         aligned = align_for_plot(model_mds, human_mds)
 
-    png_files = sorted(args.rocks_dir.rglob("*.png"))
-    if len(png_files) != human_mds.shape[0]:
-        raise ValueError(f"Expected {human_mds.shape[0]} PNG files in {args.rocks_dir}, found {len(png_files)}")
+    png_by_stem = {p.stem: p for p in args.rocks_dir.rglob("*.png")}
+    rock_ids, _, _ = load_rock_table(TARGET_DIM_COLUMNS, n_dimensions=8)
+    missing_pngs = [rid for rid in rock_ids if rid not in png_by_stem]
+    if missing_pngs:
+        raise FileNotFoundError(f"Missing {len(missing_pngs)} rock PNGs in {args.rocks_dir}: {missing_pngs[:5]}")
+    png_files = [png_by_stem[rid] for rid in rock_ids]
     images = [plt.imread(p) for p in png_files]
 
     for dim in args.dims:

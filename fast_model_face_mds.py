@@ -17,6 +17,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import inspect
+import re
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 from PIL import Image
@@ -25,7 +27,7 @@ from scipy.ndimage import binary_fill_holes
 from sklearn.manifold import MDS
 
 from fit_mds import rotate_orthogonal_procrustes
-from make_jev_plots import GRID, HUMAN_COLOR, SURFACE, TEXT_PRIMARY, TEXT_SECONDARY, style_axes
+from rocklib.plotting import GRID, HUMAN_COLOR, SURFACE, TEXT_PRIMARY, TEXT_SECONDARY, apply_plot_style, style_axes
 
 HUMAN_DATA_FILE = Path("data") / "nosofsky1991_table_a1.csv"
 FACE_IMAGE_FOLDER = Path("data") / "34 Faces"
@@ -67,6 +69,8 @@ def load_dissimilarities(path: Path, faces: list[str]) -> np.ndarray:
     for _, row in data.iterrows():
         i, j = faces.index(row["Face1"]), faces.index(row["Face2"])
         rating = float(row["Model Rating"]) if "Model Rating" in row else float(row["ChatGPT Rating"])
+        if np.isnan(rating):
+            raise ValueError(f"{path} contains NaN rating for pair ({row['Face1']}, {row['Face2']})")
         dissims[i, j] = dissims[j, i] = max(1e-6, 10.0 - rating)
         filled[i, j] = filled[j, i] = True
     if not filled.all():
@@ -75,18 +79,23 @@ def load_dissimilarities(path: Path, faces: list[str]) -> np.ndarray:
 
 
 def fit_mds(dissims: np.ndarray) -> tuple[np.ndarray, float]:
-    mds = MDS(
-        n_components=N_DIMENSIONS,
-        metric_mds=False,
-        n_init=100,
-        max_iter=3000,
-        eps=1e-6,
-        init="random",
-        metric="precomputed",
-        normalized_stress=True,
-        random_state=RANDOM_STATE,
-        n_jobs=1,
-    )
+    sig_params = inspect.signature(MDS.__init__).parameters
+    kwargs: dict[str, object] = {
+        "n_components": N_DIMENSIONS,
+        "n_init": 100,
+        "max_iter": 3000,
+        "eps": 1e-6,
+        "normalized_stress": True,
+        "random_state": RANDOM_STATE,
+        "n_jobs": 1,
+    }
+    if "metric_mds" in sig_params:
+        # scikit-learn >= 1.8 API
+        kwargs.update({"metric_mds": False, "init": "random", "metric": "precomputed"})
+    else:
+        # scikit-learn 1.3--1.7 API
+        kwargs.update({"metric": False, "dissimilarity": "precomputed"})
+    mds = MDS(**kwargs)
     return mds.fit_transform(dissims), float(mds.stress_)
 
 
@@ -629,25 +638,21 @@ def main() -> None:
     solution, stress = fit_mds(dissims)
     rotated, phys_scaled = rotate_onto_physical(solution, physical_dims, human_mds)
 
+    apply_plot_style()
     # Save rotated MDS coordinates alongside human MDS and scaled physical coordinates
-    col_prefix = "Jev" if model_slug == "jev" else "GPT4o"
+    col_prefix = re.sub(r"[^A-Za-z0-9]+", "", model_name) or model_slug
     mds_df = pd.DataFrame(
         rotated,
         index=faces,
         columns=[f"{col_prefix}_MDS_{d + 1}" for d in range(N_DIMENSIONS)],
     )
     mds_df.insert(0, "Face", face_numbers)
-    if col_prefix != "Jev":
-        for d in range(N_DIMENSIONS):
-            mds_df[f"Jev_MDS_{d + 1}"] = rotated[:, d]
     for d in range(N_DIMENSIONS):
         mds_df[f"Human_MDS_{d + 1}"] = human_mds[:, d]
     for d, (phys_col, _, _) in enumerate(DIMENSIONS):
         mds_df[f"Physical_{phys_col}"] = physical_dims[:, d]
         mds_df[f"Physical_Scaled_{d + 1}"] = phys_scaled[:, d]
     mds_df.to_csv(output_folder / f"{model_slug}_mds.csv", index_label="Face Name")
-    if model_slug != "jev":
-        mds_df.to_csv(output_folder / "jev_mds.csv", index_label="Face Name")
 
     # Correlation matrices: Model rotated MDS (rows) vs. Human MDS (columns) and Physical dimensions (columns)
     vs_human = correlate_matrices(rotated, human_mds, [f"{model_name} {l}" for l in DIM_LABELS], [f"Human {l}" for l in DIM_LABELS])

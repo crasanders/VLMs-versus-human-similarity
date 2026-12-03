@@ -20,6 +20,7 @@ import base64
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import gzip
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -37,7 +38,7 @@ from tenacity import (
 
 import fit_gcm
 import fit_mds
-from rocklib.loaders import N_IGNEOUS, ROCKS_TABLE_PATH, load_rock_table
+from rocklib.loaders import N_IGNEOUS, ROCKS_TABLE_PATH, load_mds_coords, load_rock_table
 from rocklib.logprobs import load_number_map, ratings_from_top_logprobs
 
 IMAGE_FOLDER = Path("data/360 Rocks")
@@ -259,7 +260,10 @@ def collect_ratings(
 
     if tasks:
         img_cache = load_image_b64_cache(rock_ids)
-        client = openai.OpenAI(timeout=30.0, max_retries=0)
+        api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+        if not api_key and Path("openai_key.txt").exists():
+            api_key = Path("openai_key.txt").read_text(encoding="utf-8").strip()
+        client = openai.OpenAI(api_key=api_key or None, timeout=30.0, max_retries=0)
         write_lock = threading.Lock()
         done_count = 0
         t0 = time.perf_counter()
@@ -456,8 +460,8 @@ def rotate_and_evaluate(
         target_path = human_targets[mds_type]
         if not target_path.exists():
             continue
-        X_gpt7 = np.loadtxt(out_path)
-        H = pd.read_csv(target_path, index_col=0).to_numpy(dtype=float)
+        X_gpt7 = load_mds_coords(out_path)
+        H = load_mds_coords(target_path)
         rs_signed = [float(np.corrcoef(X_gpt7[:, d], H[:, d])[0, 1]) for d in range(fit_mds.N_DIMENSIONS)]
         rs_display = rs_signed[:7] + [abs(rs_signed[7])]
         mean_8 = float(np.mean(rs_display))
@@ -493,6 +497,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--model", type=str, default="gpt-4o-2024-08-06")
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--seed", type=int, default=123)
+    parser.add_argument("--gcm-seed", type=int, default=42)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--rotate-only", action="store_true", help="Skip API collection and rotate from saved wide CSV")
     return parser.parse_args()
@@ -516,7 +521,7 @@ def main() -> None:
             workers=args.workers,
         )
 
-    rotate_and_evaluate(wide_df, human_ratings_arr, args.output_dir, seed=42)
+    rotate_and_evaluate(wide_df, human_ratings_arr, args.output_dir, seed=args.gcm_seed)
 
 
 if __name__ == "__main__":

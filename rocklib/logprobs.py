@@ -103,7 +103,10 @@ def extract_argmax_int_from_raw(raw_jsonl_gz: Path) -> tuple[dict[int, int], dic
 
 
 def load_logprob_matrix_from_raw(raw_jsonl_gz: Path, n_pairs: int) -> np.ndarray:
-    """Stream raw_responses.jsonl.gz into an (n_pairs, 9) array of max logprobs per digit 1..9."""
+    """Stream raw_responses.jsonl.gz into an (n_pairs, 9) array of max logprobs per digit 1..9.
+
+    Digits absent from top_logprobs (top-20) are floored at -50.0 (negligible mass under softmax).
+    """
     lps_by_idx = np.full((n_pairs, 9), -50.0, dtype=float)
     with gzip.open(raw_jsonl_gz, "rt", encoding="utf-8") as fh:
         for line in fh:

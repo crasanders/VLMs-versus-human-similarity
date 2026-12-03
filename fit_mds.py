@@ -836,35 +836,41 @@ def _cmd_vlm(args: argparse.Namespace) -> None:
             np.savetxt(run["out_matrix_csv"], S, delimiter=",", fmt="%d")
             print(f"[{run['slug']}] Extracted {stats['n_records']:,} argmax-int pairs (ties={stats['n_exact_ties_at_max']:,})", flush=True)
 
-        mask = ~np.eye(N_ROCKS, dtype=bool)
+        mask = (~np.eye(N_ROCKS, dtype=bool)) & np.isfinite(S)
         if args.method in ("nonmetric", "both"):
-            res = fit_metric_init_nonmetric_smacof(
-                mean_sim=S,
-                mask=mask,
-                n_components=N_DIMENSIONS,
-                n_init_metric=args.n_init,
-                max_iter=args.max_iter,
-                eps=args.eps,
-                metric_seed=args.seed + idx,
-                nonmetric_seed=args.seed + 100 + idx,
-            )
-            rotated = rotate_orthogonal_procrustes(res["X"], target_8d)
-            np.savetxt(run["out_nonmetric_txt"], rotated, fmt="%.8f")
-            print(f"[{run['slug']}] Saved nonmetric argmax-int MDS -> {run['out_nonmetric_txt']} (stress1={res['stress1_nonmetric_primary']:.5f})")
+            if args.only_missing and run["out_nonmetric_txt"].exists():
+                print(f"[{run['slug']}] Skipping nonmetric argmax-int MDS (already exists: {run['out_nonmetric_txt']})")
+            else:
+                res = fit_metric_init_nonmetric_smacof(
+                    mean_sim=S,
+                    mask=mask,
+                    n_components=N_DIMENSIONS,
+                    n_init_metric=args.n_init,
+                    max_iter=args.max_iter,
+                    eps=args.eps,
+                    metric_seed=args.seed + idx,
+                    nonmetric_seed=args.seed + 100 + idx,
+                )
+                rotated = rotate_orthogonal_procrustes(res["X"], target_8d)
+                np.savetxt(run["out_nonmetric_txt"], rotated, fmt="%.8f")
+                print(f"[{run['slug']}] Saved nonmetric argmax-int MDS -> {run['out_nonmetric_txt']} (stress1={res['stress1_nonmetric_primary']:.5f})")
 
         if args.method in ("ml", "both"):
-            res = fit_ml_mds(
-                mean_sim=np.where(mask, S, 0.0),
-                cnts=mask.astype(int),
-                mask=mask,
-                n_components=N_DIMENSIONS,
-                n_init=args.n_init,
-                max_iter=args.max_iter,
-                mds_seed=args.seed + idx,
-            )
-            rotated = rotate_orthogonal_procrustes(res["X"], target_8d)
-            np.savetxt(run["out_ml_txt"], rotated, fmt="%.8f")
-            print(f"[{run['slug']}] Saved ML argmax-int MDS -> {run['out_ml_txt']} (stress1={res['stress1_objective']:.5f})")
+            if args.only_missing and run["out_ml_txt"].exists():
+                print(f"[{run['slug']}] Skipping ML argmax-int MDS (already exists: {run['out_ml_txt']})")
+            else:
+                res = fit_ml_mds(
+                    mean_sim=np.where(mask, S, 0.0),
+                    cnts=mask.astype(int),
+                    mask=mask,
+                    n_components=N_DIMENSIONS,
+                    n_init=args.n_init,
+                    max_iter=args.max_iter,
+                    mds_seed=args.seed + idx,
+                )
+                rotated = rotate_orthogonal_procrustes(res["X"], target_8d)
+                np.savetxt(run["out_ml_txt"], rotated, fmt="%.8f")
+                print(f"[{run['slug']}] Saved ML argmax-int MDS -> {run['out_ml_txt']} (stress1={res['stress1_objective']:.5f})")
 
 
 def _cmd_subsample(args: argparse.Namespace) -> None:

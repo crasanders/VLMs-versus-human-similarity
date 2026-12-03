@@ -39,7 +39,7 @@ CAT2_EXEMPLARS = [6, 7, 8, 9, 10]  # Category 2 training exemplars
 MODEL_SOURCES: list[tuple[str, str, Path | None, list[str]]] = [
     ("Human MDS", "human", None, ["MDS_1", "MDS_2", "MDS_3", "MDS_4"]),
     ("GPT-4o", "gpt4o", Path("output/face_mds_gpt4o/gpt4o_mds.csv"), ["GPT4o_MDS_1", "GPT4o_MDS_2", "GPT4o_MDS_3", "GPT4o_MDS_4"]),
-    ("GPT-6 Luna (Decisions)", "decisions", Path("output/face_mds_decisions/decisions_mds.csv"), ["GPT4o_MDS_1", "GPT4o_MDS_2", "GPT4o_MDS_3", "GPT4o_MDS_4"]),
+    ("GPT-6 Luna (Decisions)", "decisions", Path("output/face_mds_decisions/decisions_mds.csv"), ["Decisions_MDS_1", "Decisions_MDS_2", "Decisions_MDS_3", "Decisions_MDS_4"]),
     ("Jev", "jev", Path("output/face_mds/jev_mds.csv"), ["Jev_MDS_1", "Jev_MDS_2", "Jev_MDS_3", "Jev_MDS_4"]),
 ]
 
@@ -57,12 +57,13 @@ def load_face_data() -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
             coords_by_key[key] = df[cols].to_numpy(dtype=float)
             continue
         mds_32 = pd.read_csv(csv_path).set_index("Face")
+        use_cols = cols if all(c in mds_32.columns for c in cols) else [f"GPT4o_MDS_{d + 1}" for d in range(N_DIMENSIONS)]
         # Expand 32 unique faces to all 34 faces (Face 26 = Face 11, Face 30 = Face 18)
         rows = []
         for face_id in face_ids:
             lookup_id = 11 if face_id == 26 else (18 if face_id == 30 else int(face_id))
             row = mds_32.loc[lookup_id]
-            rows.append([float(row[col]) for col in cols])
+            rows.append([float(row[col]) for col in use_cols])
         coords_by_key[key] = np.asarray(rows, dtype=float)
     return df, coords_by_key
 

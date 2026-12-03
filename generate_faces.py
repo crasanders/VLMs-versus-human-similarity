@@ -2,7 +2,7 @@
 
 Reads physical specifications from `data/nosofsky1991_table_a1.csv`:
 - EH: Eye height (mm from the top of the outline of the face to the center of the eyes)
-- ES: Eye separation (mm between the centers of the two eyes)
+- ES: Eye separation (mm between inner iris edges; center-to-center distance adds ES_IRIS_OFFSET_MM = 3.5 mm)
 - NL: Nose length (mm)
 - MH: Mouth height (mm from the bottom of the outline of the face to the center of the mouth)
 
