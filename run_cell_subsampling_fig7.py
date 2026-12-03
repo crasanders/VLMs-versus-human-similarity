@@ -68,7 +68,7 @@ MANUSCRIPT_FIG = (
 )
 
 HUMAN_CELL_PCTS = [10, 20, 30, 40, 50, 60, 70, 80]
-NOISY_CELL_PCTS = [10, 20, 30, 40, 50, 60, 70, 80, HUMAN_MAX_PCT, 90, 100]
+NOISY_CELL_PCTS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
 
 # Worker globals (initialized once per worker process)
 _WORKER_CTX: dict = {}
@@ -132,11 +132,9 @@ def _init_worker(
     m_cat: int,
     n_init: int,
     max_iter: int,
+    fixed_n: int,
 ) -> None:
     pin_blas_threads()
-    same_cat = (iu_i // 12) == (iu_j // 12)
-    obs_within_cnts = human_cnts[(human_cnts > 0) & same_cat]
-    obs_between_cnts = human_cnts[(human_cnts > 0) & (~same_cat)]
     _WORKER_CTX.update(
         {
             "iu_i": iu_i,
@@ -144,9 +142,6 @@ def _init_worker(
             "human_means": human_means,
             "human_cnts": human_cnts,
             "human_obs_idx": human_obs_idx,
-            "same_cat": same_cat,
-            "obs_within_cnts": obs_within_cnts,
-            "obs_between_cnts": obs_between_cnts,
             "gpt_probs_triu": gpt_probs_triu,
             "gpt_cdf_triu": np.cumsum(gpt_probs_triu, axis=1),
             "probs_cat": probs_cat,
@@ -155,6 +150,7 @@ def _init_worker(
             "m_cat": m_cat,
             "n_init": n_init,
             "max_iter": max_iter,
+            "fixed_n": fixed_n,
         }
     )
     _WORKER_CTX["gpt_cdf_triu"][:, -1] = 1.0
@@ -198,30 +194,18 @@ def _run_one_task(task: tuple[str, float, int]) -> dict:
         sel_means = ctx["human_means"][sel]
         sel_cnts = ctx["human_cnts"][sel]
     else:
-        # Build full-matrix human-matched n_ij counts for all 64,620 cells, then draw
-        # n_ij independent discrete ratings per selected cell from GPT-4o (T=5.5).
-        rng_noise = np.random.default_rng(900000 + rep * 997 + int(round(pct * 100)))
-        full_cnts = ctx["human_cnts"].copy()
-        unobs = full_cnts == 0
-        unobs_w = unobs & ctx["same_cat"]
-        unobs_b = unobs & (~ctx["same_cat"])
-        full_cnts[unobs_w] = rng_noise.choice(ctx["obs_within_cnts"], size=int(unobs_w.sum()), replace=True)
-        full_cnts[unobs_b] = rng_noise.choice(ctx["obs_between_cnts"], size=int(unobs_b.sum()), replace=True)
-
+        # Draw fixed_n (default 2) independent discrete ratings per selected cell from GPT-4o (T=5.5).
+        rng_noise = np.random.default_rng(950000 + rep * 997 + int(round(pct * 100)))
         all_idx = np.arange(TOTAL_PAIRS, dtype=int)
         sel = _sample_connected_cells(all_idx, n_keep, iu_i, iu_j, seed=seed_base)
-        sel_cnts = full_cnts[sel]
+        sel_cnts = np.full(len(sel), int(ctx["fixed_n"]), dtype=int)
 
-        # Vectorized draw of sum(sel_cnts) discrete integers in {1..9}
+        # Vectorized draw of fixed_n discrete integers in {1..9} per selected cell
         rep_pairs = np.repeat(sel, sel_cnts)
         u = rng_noise.random(len(rep_pairs))
         cdfs = ctx["gpt_cdf_triu"][rep_pairs]
         drawn = (np.argmax(u[:, None] < cdfs, axis=1) + 1).astype(float)
-        # Aggregate back to selected cells
-        sel_sums = np.zeros(len(sel), dtype=float)
-        cell_ids = np.repeat(np.arange(len(sel), dtype=int), sel_cnts)
-        np.add.at(sel_sums, cell_ids, drawn)
-        sel_means = sel_sums / sel_cnts
+        sel_means = drawn.reshape(len(sel), int(ctx["fixed_n"])).mean(axis=1)
 
     si, sj = iu_i[sel], iu_j[sel]
     mean_sim = np.zeros((N_ROCKS, N_ROCKS), dtype=float)
@@ -444,6 +428,8 @@ def main() -> None:
     parser.add_argument("--n-init", type=int, default=3)
     parser.add_argument("--max-iter", type=int, default=5000)
     parser.add_argument("--temperature", type=float, default=5.5)
+    parser.add_argument("--fixed-n", type=int, default=2, help="Fixed number of noisy draws per cell for Noisy GPT-4o")
+    parser.add_argument("--rerun-noisy", action="store_true", help="Drop cached noisy_gpt4o_cell rows and recompute them")
     parser.add_argument("--replot-only", action="store_true")
     args = parser.parse_args()
 
@@ -456,6 +442,8 @@ def main() -> None:
 
     reused_rows = _load_reused_rows()
     existing_df = pd.read_csv(FITS_CSV) if FITS_CSV.exists() else pd.DataFrame()
+    if args.rerun_noisy and not existing_df.empty:
+        existing_df = existing_df[existing_df["source"] != "noisy_gpt4o_cell"].copy()
     done_keys: set[tuple[str, float, int]] = set()
     all_rows: list[dict] = []
 
@@ -506,6 +494,7 @@ def main() -> None:
                 m_cat,
                 args.n_init,
                 args.max_iter,
+                args.fixed_n,
             ),
         ) as pool:
             futs = [pool.submit(_run_one_task, t) for t in tasks]
