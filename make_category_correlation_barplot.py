@@ -1,11 +1,11 @@
-"""Generate Figure 2 (category-level) and Figure A2 (item-level) Pearson r barplots.
+"""Generate Figure 2 (category-level), Figure 3 (size vs. correlation), and Figure A2 (item-level).
 
 Computes exact category-level and item-pair correlations directly from saved
 360-rock similarity matrices/CSVs for all locally stored VLMs (including GPT-4o
 integers-only / argmax-int), combines them with the remaining precomputed
-smaller VLM, CLIP, and vision-classifier baselines, and renders both publication
-barplots:
+smaller VLM, CLIP, and vision-classifier baselines, and renders all three plots:
   - Figures/category_level_correlations_barplot.png (Figure 2)
+  - Figures/size_vs_correlation_scatter.pdf         (Figure 3; total parameter count)
   - Figures/item_level_correlations_barplot_v2.pdf  (Figure A2)
 
 Usage:
@@ -31,7 +31,56 @@ FIGURES_DIR = (
     / "Figures"
 )
 DEFAULT_CATEGORY_OUT = FIGURES_DIR / "category_level_correlations_barplot.png"
+DEFAULT_SIZE_SCATTER_OUT = FIGURES_DIR / "size_vs_correlation_scatter.pdf"
 DEFAULT_ITEM_OUT = FIGURES_DIR / "item_level_correlations_barplot_v2.pdf"
+
+# Total parameter counts matching Table A6 (tab:model_characteristics)
+TOTAL_PARAMS: dict[str, float] = {
+    "Llama-4-Scout-109B/17B": 109e9,
+    "Qwen2.5-VL-72B": 72e9,
+    "Qwen2.5-VL-32B": 32e9,
+    "Gemma-3-27B": 27e9,
+    "Gemma-3-12B": 12e9,
+    "Qwen2.5-VL-7B": 7e9,
+    "Gemma-3-4B": 4e9,
+    "Qwen2.5-VL-3B": 3e9,
+    # CLIP (total vision + text parameters)
+    "CLIP EVA02-E/14-plus": 5.0e9,
+    "CLIP ViT-H/14": 986e6,
+    "CLIP ViT-L/14": 428e6,
+    "CLIP ViT-B/32": 151e6,
+    "CLIP RN101": 120e6,
+    "CLIP RN50": 102e6,
+    # Vision classifiers (total parameters)
+    "ViT-H/14": 633.5e6,
+    "ViT-L/16": 304.3e6,
+    "ViT-B/32": 88.2e6,
+    "ResNet-101": 44.5e6,
+    "ResNet-50": 25.6e6,
+}
+
+# Hand-tuned (dx_pts, dy_pts, ha, va) label offsets for Figure 3
+SIZE_LABEL_OFFSETS: dict[str, tuple[float, float, str, str]] = {
+    "Llama-4-Scout-109B/17B": (0, 9, "center", "bottom"),
+    "Qwen2.5-VL-72B": (0, -11, "center", "top"),
+    "Gemma-3-27B": (0, 9, "center", "bottom"),
+    "Qwen2.5-VL-32B": (0, -11, "center", "top"),
+    "Gemma-3-12B": (0, 9, "center", "bottom"),
+    "Qwen2.5-VL-7B": (0, 9, "center", "bottom"),
+    "Qwen2.5-VL-3B": (0, 9, "center", "bottom"),
+    "Gemma-3-4B": (0, 9, "center", "bottom"),
+    "CLIP EVA02-E/14-plus": (0, -11, "center", "top"),
+    "CLIP ViT-H/14": (0, 9, "center", "bottom"),
+    "CLIP ViT-L/14": (0, 9, "center", "bottom"),
+    "CLIP ViT-B/32": (6, -3, "left", "top"),
+    "CLIP RN101": (0, 9, "center", "bottom"),
+    "CLIP RN50": (0, -11, "center", "top"),
+    "ViT-H/14": (0, -11, "center", "top"),
+    "ViT-L/16": (0, -11, "center", "top"),
+    "ViT-B/32": (-6, 6, "right", "bottom"),
+    "ResNet-101": (0, 9, "center", "bottom"),
+    "ResNet-50": (0, -11, "center", "top"),
+}
 
 FAMILY_COLORS = {
     "VLMs": "#1f77b4",
@@ -209,17 +258,88 @@ def make_plot(
     print(f"Saved -> {out_path}")
 
 
+def make_size_scatter(rows: list[tuple[str, str, float]], out_path: Path) -> None:
+    """Plot Figure 3: total model parameter count (log scale) vs. category-level Pearson r."""
+    points: list[tuple[str, str, float, float]] = []
+    for raw_name, family, r_val in rows:
+        clean_name = raw_name.replace(" (vision classifier)", "")
+        if clean_name not in TOTAL_PARAMS:
+            continue  # Omit GPT-4o variants (undisclosed parameter count)
+        points.append((clean_name, family, TOTAL_PARAMS[clean_name], r_val))
+
+    if len(points) != len(TOTAL_PARAMS):
+        missing = sorted(set(TOTAL_PARAMS) - {p[0] for p in points})
+        raise RuntimeError(f"Missing models in Figure 3: {missing}")
+
+    rc = {
+        "font.family": "serif",
+        "font.serif": ["DejaVu Serif", "Times New Roman", "serif"],
+        "font.size": 10.5,
+        "axes.labelsize": 12.5,
+        "xtick.labelsize": 11,
+        "ytick.labelsize": 11,
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
+    }
+    with plt.rc_context(rc):
+        fig, ax = plt.subplots(figsize=(8.6, 6.2))
+        ax.set_xscale("log")
+        ax.set_xlim(1.1e7, 3.8e11)
+        ax.set_ylim(0.0, 1.0)
+        ax.grid(True, which="both", linestyle="--", linewidth=0.6, color="#D1D5DB", alpha=0.8, zorder=0)
+
+        for name, family, n_params, r_val in points:
+            ax.scatter(
+                n_params,
+                r_val,
+                s=62,
+                color=FAMILY_COLORS[family],
+                edgecolors="#1F2937",
+                linewidths=0.75,
+                zorder=4,
+            )
+            dx, dy, ha, va = SIZE_LABEL_OFFSETS[name]
+            ax.annotate(
+                name,
+                xy=(n_params, r_val),
+                xytext=(dx, dy),
+                textcoords="offset points",
+                ha=ha,
+                va=va,
+                fontsize=9.3,
+                color="#111827",
+                zorder=5,
+            )
+
+        ax.set_xlabel("Model size (total parameters, log scale)")
+        ax.set_ylabel("Category-level Pearson r with human similarities")
+
+        handles = [
+            mpatches.Patch(color=FAMILY_COLORS[fam], label=fam)
+            for fam in FAMILY_COLORS
+        ]
+        ax.legend(handles=handles, loc="lower right", frameon=True, facecolor="white", edgecolor="#D1D5DB", fontsize=10.5)
+
+        fig.tight_layout()
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(out_path, bbox_inches="tight")
+        plt.close(fig)
+    print(f"Saved -> {out_path}")
+
+
 def main() -> None:
     print("Computing category-level and item-level correlations for local VLMs:")
     local_cat, local_item = compute_local_vlm_correlations()
+    all_cat = PRECOMPUTED_CATEGORY_MODELS + local_cat
     make_plot(
-        PRECOMPUTED_CATEGORY_MODELS + local_cat,
+        all_cat,
         DEFAULT_CATEGORY_OUT,
         xlabel="Category-level Pearson r with human similarities",
         xlim=(0.0, 0.98),
         xticks=[0.0, 0.2, 0.4, 0.6, 0.8],
         text_offset=0.011,
     )
+    make_size_scatter(all_cat, DEFAULT_SIZE_SCATTER_OUT)
     make_plot(
         PRECOMPUTED_ITEM_MODELS + local_item,
         DEFAULT_ITEM_OUT,
