@@ -10,7 +10,7 @@ Uses Nosofsky (1991) Equations 1-5 & Appendix B probit decision rule:
     P(C_1 | i) = Phi((sum_{j in C_1} s_ij - sum_{j in C_2} s_ij - b) / (sqrt(10) * sigma))
 with s_ij = exp(-d_ij), fitted via the same multinomial negative log-likelihood
 (-sum f_ij ln p_ij) and L-BFGS-B + Nelder-Mead optimization pipeline as fit_gcm.py:
-  - Core GCM (P = 3): free parameters c, b, sigma (unweighted 4D Euclidean distances, w_m = 1)
+  - Core GCM (P = 3): free parameters c, b, sigma (equal attention weights w_m = 1/4, sum_m w_m = 1)
   - Weighted 4D GCM (P = 6): free parameters c, b, sigma, and 3 free attention weights
     (w_1..w_4 >= 0, sum_m w_m = 1), seeded from the Core GCM solution.
 
@@ -159,7 +159,9 @@ def fit_core_face_gcm(
         "gcm_model": "Core",
         "n_params": 3,
         **metrics,
-        "c": c_norm / d_scale,
+        # Parameterize Core GCM with equal weights w_m = 1/D (sum_m w_m = 1) so c is on the
+        # exact same scale as Weighted 4D GCM: c_core * sqrt(sum_m (1/D) * dx^2) = (c_norm/d_scale) * dist_raw
+        "c": float(np.sqrt(N_DIMENSIONS)) * c_norm / d_scale,
         "c_norm": c_norm,
         "d_scale": d_scale,
         "b": b,

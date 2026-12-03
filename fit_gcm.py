@@ -68,7 +68,7 @@ GPT4O_ENCOURAGE_ARGMAX_INT_MDS_PATH = Path("data/MDS Solutions/nonmetric_argmax_
 GPT4O_BASELINE_ARGMAX_INT_MDS_PATH = Path("data/MDS Solutions/nonmetric_argmax_int_baseline_8d_rotated.txt")
 GPT4O_ENCOURAGE_ARGMAX_INT_ML_MDS_PATH = Path("data/MDS Solutions/ml_argmax_int_encourage_8d_rotated.txt")
 GPT4O_BASELINE_ARGMAX_INT_ML_MDS_PATH = Path("data/MDS Solutions/ml_argmax_int_baseline_8d_rotated.txt")
-HUMAN_100_NONMETRIC_BEST_MDS_PATH = HUMAN_SUBSAMPLING_DIR / "nonmetric/mds_solutions/mds_pct100_rep01.csv"
+HUMAN_100_NONMETRIC_BEST_MDS_PATH = HUMAN_SUBSAMPLING_DIR / "nonmetric/mds_solutions/mds_pct100_rep00.csv"
 HUMAN_100_ML_MDS_PATH = HUMAN_SUBSAMPLING_DIR / "ml/mds_solutions/mds_pct100_rep00.csv"
 GPT4O_ENCOURAGE_ML_MDS_PATH = Path("data/MDS Solutions/ml_encourage_8d_rotated.txt")
 GPT4O_BASELINE_ML_MDS_PATH = Path("data/MDS Solutions/ml_baseline_8d_rotated.txt")
@@ -182,7 +182,9 @@ def fit_core_gcm(
         "gcm_model": "core",
         "n_params": 3,
         **metrics,
-        "c": c_norm / d_scale,
+        # Parameterize Core GCM with equal weights w_m = 1/D (sum_m w_m = 1) so c is on the
+        # exact same scale as Weighted 8D GCM: c_core * sqrt(sum_m (1/D) * dx^2) = (c_norm/d_scale) * dist_raw
+        "c": float(np.sqrt(N_DIMENSIONS)) * c_norm / d_scale,
         "c_norm": c_norm,
         "d_scale": d_scale,
         "gamma": gamma,
@@ -208,8 +210,12 @@ def fit_weighted_8d_gcm(
 
     def objective(theta: np.ndarray) -> float:
         a = theta[:N_DIMENSIONS]
+        gamma = float(theta[N_DIMENSIONS])
+        eps = float(theta[N_DIMENSIONS + 1])
+        if np.any(a < 0.0) or gamma <= 1e-4 or not (0.0 <= eps <= 0.99):
+            return 1e12
         dist_scaled = np.sqrt(np.maximum(np.tensordot(diff_sq_norm, a, axes=([-1], [0])), 0.0))
-        pred = gcm_probabilities(dist_scaled, m_cat, float(theta[N_DIMENSIONS]), float(theta[N_DIMENSIONS + 1]))
+        pred = gcm_probabilities(dist_scaled, m_cat, gamma, eps)
         return -float(np.sum(obs_freqs * np.log(pred)))
 
     a_core = float(np.clip(core_fit["c_norm"] ** 2, 0.0, 1000.0))
@@ -229,6 +235,9 @@ def fit_weighted_8d_gcm(
         if res.fun < best_fun:
             best_fun, best_x = float(res.fun), res.x.copy()
     assert best_x is not None
+    res_nm = minimize(objective, best_x, method="Nelder-Mead", options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 8000})
+    if res_nm.fun < best_fun:
+        best_fun, best_x = float(res_nm.fun), res_nm.x.copy()
 
     a_opt = np.clip(best_x[:N_DIMENSIONS], 0.0, None)
     gamma, eps = float(best_x[N_DIMENSIONS]), float(best_x[N_DIMENSIONS + 1])
@@ -733,11 +742,18 @@ def _cmd_supplementary(args: argparse.Namespace) -> None:
 
 
 def _cmd_table2(args: argparse.Namespace) -> None:
-    """Fit Core (P=3) and Weighted 8D (P=10) GCMs on Procrustes-aligned 8D ML-MDS or Nonmetric SMACOF solutions."""
+    """Fit Core (P=3) and Weighted 8D (P=10) GCMs on 7-normative-dimension-rotated 8D ML-MDS or Nonmetric MDS solutions.
+
+    Weighted 8D GCM fits are evaluated directly on each model's 7-normative-dimension-rotated
+    coordinates (or GPT-4o's own 7-dimension ratings for self-rotated variants), matching the
+    manuscript text. Procrustes correlations for Table 1 (ML-MDS) and Table A2 (Nonmetric) are
+    computed separately on a copy aligned onto the corresponding Human 8D MDS space.
+    """
     probs, freqs, train_idx, m_cat = load_categorization_data()
-    human_ml_360 = load_mds_coords(HUMAN_100_ML_MDS_PATH)
 
     if args.mds_method == "ml":
+        target_human_360 = load_mds_coords(HUMAN_100_ML_MDS_PATH)
+        target_label = "Human 8D ML-MDS"
         table2_models = [
             ("Human MDS (ML-MDS)", "human", HUMAN_100_ML_MDS_PATH, False),
             ("GPT-4o (encourage middle)", "vlm", GPT4O_ENCOURAGE_ML_MDS_PATH, True),
@@ -754,8 +770,10 @@ def _cmd_table2(args: argparse.Namespace) -> None:
         ]
         out_csv = HUMAN_SUBSAMPLING_DIR / "gcm" / "table2_ml_gcm_fits.csv"
     else:
+        target_human_360 = load_mds_coords(HUMAN_100_NONMETRIC_BEST_MDS_PATH)
+        target_label = "Human 8D Nonmetric MDS"
         table2_models = [
-            ("Human MDS (Nonmetric SMACOF)", "human", HUMAN_100_NONMETRIC_BEST_MDS_PATH, True),
+            ("Human MDS (Nonmetric)", "human", HUMAN_100_NONMETRIC_BEST_MDS_PATH, False),
             ("GPT-4o (encourage middle)", "vlm", Path("data/MDS Solutions/nonmetric_encourage_8d_rotated.txt"), True),
             ("GPT-4o (encourage middle, argmax int)", "vlm_ablation", GPT4O_ENCOURAGE_ARGMAX_INT_MDS_PATH, True),
             ("GPT-4o (baseline)", "vlm", Path("data/MDS Solutions/nonmetric_baseline_8d_rotated.txt"), True),
@@ -765,29 +783,33 @@ def _cmd_table2(args: argparse.Namespace) -> None:
             ("Gemma-3-27B", "vlm", Path("data/MDS Solutions/nonmetric_gemma3_27b_8d_rotated.txt"), True),
             ("CLIP (EVA02-E/14-plus)", "clip", Path("data/MDS Solutions/nonmetric_clip_eva02_e14_plus_8d_rotated.txt"), True),
             ("ResNet-50 (vision classifier)", "vision", Path("data/MDS Solutions/nonmetric_resnet50_8d_rotated.txt"), True),
+            ("GPT-4o (encourage middle, GPT-4o-7 rot)", "vlm_self_rot", Path("data/MDS Solutions/nonmetric_encourage_8d_rotated_onto_gpt4o7.txt"), False),
+            ("GPT-4o (baseline, GPT-4o-7 rot)", "vlm_self_rot", Path("data/MDS Solutions/nonmetric_baseline_8d_rotated_onto_gpt4o7.txt"), False),
         ]
         out_csv = HUMAN_SUBSAMPLING_DIR / "gcm" / "table2_nonmetric_gcm_fits.csv"
 
     rows = []
     proc_rows = []
-    for idx, (label, group, path, align_to_human) in enumerate(table2_models):
+    for idx, (label, group, path, align_for_procrustes) in enumerate(table2_models):
         coords_360 = load_mds_coords(path)
-        if align_to_human:
-            coords_360 = rotate_orthogonal_procrustes(coords_360, human_ml_360)
-        rs = [float(np.corrcoef(coords_360[:, d], human_ml_360[:, d])[0, 1]) for d in range(N_DIMENSIONS)]
+        coords_proc = rotate_orthogonal_procrustes(coords_360, target_human_360) if align_for_procrustes else coords_360
+        rs = [float(np.corrcoef(coords_proc[:, d], target_human_360[:, d])[0, 1]) for d in range(N_DIMENSIONS)]
+        if group == "vlm_self_rot":
+            rs[7] = abs(rs[7])
         proc_rows.append((label, rs, float(np.mean(rs))))
+        # Fit Core & Weighted 8D GCM directly on the normative-dimension-rotated (or self-rotated) coordinates
         coords_120 = coords_360[:N_IGNEOUS]
         core = fit_core_gcm(coords_120, probs, freqs, train_idx, m_cat)
         w8 = fit_weighted_8d_gcm(coords_120, probs, freqs, train_idx, m_cat, core_fit=core, seed=args.seed + idx)
-        rows.append({"model": label, "group": group, "mds_method": args.mds_method, "aligned_to_human_ml": align_to_human, "mds_file": path.as_posix(), **core})
-        rows.append({"model": label, "group": group, "mds_method": args.mds_method, "aligned_to_human_ml": align_to_human, "mds_file": path.as_posix(), **w8})
+        rows.append({"model": label, "group": group, "mds_method": args.mds_method, "rotation_target": "gpt4o7" if group == "vlm_self_rot" else "human_norm7", "mds_file": path.as_posix(), **core})
+        rows.append({"model": label, "group": group, "mds_method": args.mds_method, "rotation_target": "gpt4o7" if group == "vlm_self_rot" else "human_norm7", "mds_file": path.as_posix(), **w8})
         print(
             f"{label:40s} | Core(P=3): -lnL={core['neg_ln_L']:8.1f} BIC={core['BIC']:8.1f} %Var={core['pct_var']:5.2f}%"
             f" | W8D(P=10): -lnL={w8['neg_ln_L']:8.1f} BIC={w8['BIC']:8.1f} %Var={w8['pct_var']:5.2f}%",
             flush=True,
         )
 
-    print(f"\n=== Procrustes Correlations ({args.mds_method.upper()} vs Human 8D ML-MDS norm7) ===")
+    print(f"\n=== Procrustes Correlations ({args.mds_method.upper()} vs {target_label}) ===")
     for label, rs, mean_r in proc_rows:
         vals = " & ".join(f"{v:.3f}" for v in rs)
         print(f"{label:40s} & {vals} & {mean_r:.3f}")
@@ -801,7 +823,6 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
     """Generate reworked Figure 6 (Core GCM) or Figure A4 (Weighted 8D GCM) scatterplots on 8D ML-MDS."""
     probs, freqs, train_idx, m_cat = load_categorization_data()
     rock_ids = load_igneous_rock_ids()
-    human_ml_360 = load_mds_coords(HUMAN_100_ML_MDS_PATH)
     true_cats = np.arange(N_IGNEOUS) // 12
     cat_names = [rock_ids[c * 12].split("_")[1] for c in range(N_CATEGORIES)]
 
@@ -812,18 +833,18 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
 
     if args.panel_set == "self-rot":
         panels = [
-            ("GPT-4o (encourage middle, self-rotated)", Path("data/MDS Solutions/ml_encourage_8d_rotated_onto_gpt4o7.txt"), False),
-            ("GPT-4o (baseline, self-rotated)", Path("data/MDS Solutions/ml_baseline_8d_rotated_onto_gpt4o7.txt"), False),
+            ("GPT-4o (encourage middle, self-rotated)", Path("data/MDS Solutions/ml_encourage_8d_rotated_onto_gpt4o7.txt")),
+            ("GPT-4o (baseline, self-rotated)", Path("data/MDS Solutions/ml_baseline_8d_rotated_onto_gpt4o7.txt")),
         ]
         nrows, ncols, figsize = 1, 2, (8.8, 4.7)
     else:
         panels = [
-            ("Human ML-MDS", HUMAN_100_ML_MDS_PATH, False),
-            ("GPT-4o (encourage middle)", GPT4O_ENCOURAGE_ML_MDS_PATH, True),
-            ("Llama-4-Scout-109B/17B", LLAMA4_ML_MDS_PATH, True),
-            ("Qwen2.5-VL-72B", QWEN72B_ML_MDS_PATH, True),
-            ("Gemma-3-27B", GEMMA27B_ML_MDS_PATH, True),
-            ("CLIP (EVA02-E/14-plus)", CLIP_EVA_ML_MDS_PATH, True),
+            ("Human ML-MDS", HUMAN_100_ML_MDS_PATH),
+            ("GPT-4o (encourage middle)", GPT4O_ENCOURAGE_ML_MDS_PATH),
+            ("Llama-4-Scout-109B/17B", LLAMA4_ML_MDS_PATH),
+            ("Qwen2.5-VL-72B", QWEN72B_ML_MDS_PATH),
+            ("Gemma-3-27B", GEMMA27B_ML_MDS_PATH),
+            ("CLIP (EVA02-E/14-plus)", CLIP_EVA_ML_MDS_PATH),
         ]
         nrows, ncols, figsize = 2, 3, (12.2, 8.2)
 
@@ -848,22 +869,18 @@ def _cmd_fig6(args: argparse.Namespace) -> None:
     incorrect_mask = np.ones((N_IGNEOUS, N_CATEGORIES), dtype=bool)
     incorrect_mask[np.arange(N_IGNEOUS), true_cats] = False
 
-    for idx, (ax, (title, mds_path, align_to_human)) in enumerate(zip(axes.flat, panels)):
+    for idx, (ax, (title, mds_path)) in enumerate(zip(axes.flat, panels)):
         coords_360 = load_mds_coords(mds_path)
-        if align_to_human:
-            coords_360 = rotate_orthogonal_procrustes(coords_360, human_ml_360)
         coords_120 = coords_360[:N_IGNEOUS]
         core_fit = fit_core_gcm(coords_120, probs, freqs, train_idx, m_cat)
         if args.gcm_model == "core":
             fit = core_fit
-            dist_raw = np.sqrt(np.sum((coords_120[:, None, :] - coords_120[train_idx][None, :, :]) ** 2, axis=-1))
-            pred_probs = gcm_probabilities(fit["c"] * dist_raw, m_cat, fit["gamma"], fit["eps"])
         else:
             fit = fit_weighted_8d_gcm(coords_120, probs, freqs, train_idx, m_cat, core_fit=core_fit, seed=args.seed + idx)
-            weights = np.array([fit[f"w{d + 1}"] for d in range(N_DIMENSIONS)], dtype=float)
-            diff_sq = (coords_120[:, None, :] - coords_120[train_idx][None, :, :]) ** 2
-            dist_w = np.sqrt(np.maximum(np.sum(diff_sq * weights[None, None, :], axis=-1), 0.0))
-            pred_probs = gcm_probabilities(fit["c"] * dist_w, m_cat, fit["gamma"], fit["eps"])
+        weights = np.array([fit[f"w{d + 1}"] for d in range(N_DIMENSIONS)], dtype=float)
+        diff_sq = (coords_120[:, None, :] - coords_120[train_idx][None, :, :]) ** 2
+        dist_w = np.sqrt(np.maximum(np.sum(diff_sq * weights[None, None, :], axis=-1), 0.0))
+        pred_probs = gcm_probabilities(fit["c"] * dist_w, m_cat, fit["gamma"], fit["eps"])
 
         ax.set_facecolor("white")
         ax.grid(True, color="#E5E7EB", linewidth=0.6, zorder=0)

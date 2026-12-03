@@ -5,16 +5,15 @@ Places all three curves on the same physical x-axis: percentage of the complete
 
   1. Noiseless GPT-4o (encourage middle): 10%--100% of all 64,620 cells
      (reuses precomputed 8D ML-MDS Core GCM fits from output/gpt4o_mds_subsampling).
-  2. Noisy GPT-4o (encourage middle): 10%--100% of all 64,620 cells (including
-     83.25% = 53,798 cells), where every cell has human-matched per-cell rating
-     counts n_ij (exact human n_ij on the 53,798 human-observed cells; empirical
-     within-/between-category human n_ij draws on the remaining 10,822 cells) and
-     n_ij independent discrete integer ratings drawn from GPT-4o's temperature-scaled
-     (T = 5.5) token-probability distribution.
-  3. Human Responses: 10%--80% plus 83.25% (all 53,798 observed human cells),
-     sampling unique observed cells without replacement while retaining each
-     cell's empirical mean rating and trial count n_ij (reuses precomputed 100%
-     human ML-MDS Core GCM fits at 83.25%).
+  2. Noisy GPT-4o (encourage middle): 10%--100% of all 64,620 cells (10%
+     intervals), where each sampled cell draws fixed n_ij = 2 independent
+     discrete integer ratings from GPT-4o's temperature-scaled (T = 5.5)
+     token-probability distribution (matching the ~2 ratings/cell human average
+     and empirical single-trial SNR of ~0.63).
+  3. Human: 10%--80% plus 83.25% (all 53,798 observed human cells), sampling
+     unique observed cells without replacement while retaining each cell's
+     empirical mean rating and trial count n_ij (reuses precomputed 100% human
+     ML-MDS Core GCM fits at 83.25%).
 
 Usage:
     python run_cell_subsampling_fig7.py [--workers 10] [--n-init 3]
@@ -129,7 +128,7 @@ def _init_worker(
     probs_cat: np.ndarray,
     freqs_cat: np.ndarray,
     train_idx: np.ndarray,
-    m_cat: int,
+    m_cat: np.ndarray,
     n_init: int,
     max_iter: int,
     fixed_n: int,
