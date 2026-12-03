@@ -499,7 +499,7 @@ def _plot_1panel_pctvar_curves(
 
     finish_subsampling_axis(
         ax,
-        "% Variance Accounted For (higher is better)",
+        "% Variance Accounted For",
         "",
         is_bic=False,
         xlabel=xlabel,
