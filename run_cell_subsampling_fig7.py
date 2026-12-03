@@ -319,8 +319,8 @@ def plot_figure7(fits_df: pd.DataFrame) -> None:
     pill = dict(boxstyle="round,pad=0.16", facecolor=SURFACE, edgecolor="none", alpha=0.88)
 
     series_specs = [
-        ("noiseless_gpt4o", GPT4O_COLOR, "Noiseless GPT-4o (encourage middle)", "D"),
-        ("noisy_gpt4o_cell", METRIC_COLOR, "Noisy GPT-4o (encourage middle)", "s"),
+        ("noiseless_gpt4o", GPT4O_COLOR, "Noiseless GPT-4o", "D"),
+        ("noisy_gpt4o_cell", METRIC_COLOR, "Noisy GPT-4o", "s"),
         ("human_cell", ML_COLOR, "Human Responses", "o"),
     ]
 
@@ -361,11 +361,26 @@ def plot_figure7(fits_df: pd.DataFrame) -> None:
 
     finish_subsampling_axis(
         ax,
-        "% Variance Accounted For",
+        "% Variance Explained",
         "",
         is_bic=False,
         xlabel="% of Complete 360×360 Matrix Observed",
         xlim=(4, 113),
+    )
+
+    # Small 83.3% label at the bottom of the human-ceiling dotted line (just left of the line to stay clear of the legend)
+    y_bot = ax.get_ylim()[0]
+    ax.text(
+        HUMAN_MAX_PCT - 1.2,
+        y_bot + 1.4,
+        "83.3%",
+        ha="right",
+        va="bottom",
+        fontsize=8.2,
+        fontweight="bold",
+        color=ML_COLOR,
+        bbox=pill,
+        zorder=5,
     )
 
     # Annotate endpoints cleanly (nudge top two if close at x=100)
@@ -379,15 +394,14 @@ def plot_figure7(fits_df: pd.DataFrame) -> None:
     for idx_e, ((x_end, y_end, color), dy) in enumerate(zip(endpoints, offsets)):
         label_txt = f"{y_end:.1f}%"
         if idx_e == 2:
-            # Human ends at 83.3% — put label slightly below-right so it never crosses blue curve
             ax.annotate(
-                f"{y_end:.1f}%\n(83.3%)",
+                label_txt,
                 (x_end, y_end),
                 textcoords="offset points",
-                xytext=(6, -12),
+                xytext=(6, -6),
                 ha="left",
                 va="top",
-                fontsize=8.4,
+                fontsize=8.6,
                 fontweight="bold",
                 color=color,
                 bbox=pill,
