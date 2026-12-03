@@ -305,7 +305,7 @@ def plot_figure7(fits_df: pd.DataFrame) -> None:
     series_specs = [
         ("noiseless_gpt4o", GPT4O_COLOR, "Noiseless GPT-4o", "D"),
         ("noisy_gpt4o_cell", METRIC_COLOR, "Noisy GPT-4o", "s"),
-        ("human_cell", ML_COLOR, "Human Responses", "o"),
+        ("human_cell", ML_COLOR, "Human", "o"),
     ]
 
     fig, ax = plt.subplots(1, 1, figsize=(7.4, 5.2))
