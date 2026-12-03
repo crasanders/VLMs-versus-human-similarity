@@ -348,7 +348,7 @@ def plot_figure7(fits_df: pd.DataFrame) -> None:
         "% Variance Explained",
         "",
         is_bic=False,
-        xlabel="% of Complete 360×360 Matrix Observed",
+        xlabel="% of 360×360 Similarity Matrix Sampled",
         xlim=(4, 113),
     )
 
