@@ -1,0 +1,50 @@
+{
+  "clip_b32": {
+    "repo": "timm/vit_base_patch32_clip_224.openai",
+    "revision": "a6f597a30f7b82c51704746581f9a4e41421e878",
+    "file": "open_clip_model.safetensors",
+    "sha256": "e6d1bd7789aa45192b3bf90570a789b478bae1b74ebcce7eddd908e83a2b7c31"
+  },
+  "clip_eva": {
+    "repo": "timm/eva02_enormous_patch14_plus_clip_224.laion2b_s9b_b144k",
+    "revision": "0162f50c2742be3c90b3a81e4e8066fc5a90e125",
+    "file": "open_clip_model.safetensors",
+    "sha256": "dcdd43722d13420fd9682b162167bc10e1d2afe89f3da90224adf67658669d97"
+  },
+  "clip_h14": {
+    "repo": "apple/DFN5B-CLIP-ViT-H-14-378",
+    "revision": "01b771ed0d1395ca5ffdd279897d665ebe00dfd2",
+    "file": "open_clip_pytorch_model.bin",
+    "sha256": "c07a17b547d461c60a3cce5062b26bf8545b13de602c4c59d8490361eb716033"
+  },
+  "clip_l14": {
+    "repo": "timm/vit_large_patch14_clip_224.openai",
+    "revision": "18d0535469bb561bf468d76c1d73aa35156c922b",
+    "file": "open_clip_model.safetensors",
+    "sha256": "9ce2e8a8ebfff3793d7d375ad6d3c35cb9aebf3de7ace0fc7308accab7cd207e"
+  },
+  "clip_rn101": {
+    "repo": "timm/resnet101_clip.openai",
+    "revision": "57ca0a94c6eeabf11fefa2f4c0d1748d43a0de99",
+    "file": "open_clip_model.safetensors",
+    "sha256": "bdaa958f3a73958e6e9260fb6d8e77e75aa389416fc882c84b7ae12aab08b252"
+  },
+  "clip_rn50": {
+    "repo": "timm/resnet50_clip.openai",
+    "revision": "ec3d92cf63a5f9d591f0d611b736895966c73076",
+    "file": "open_clip_model.safetensors",
+    "sha256": "da0baa37fb2211eee5729ab69ed587eb10d48f5b7076ceeed01552fc3d4cb4ee"
+  },
+  "dino_l16": {
+    "repo": "timm/vit_large_patch16_dinov3.lvd1689m",
+    "revision": "30c1109559f65dea34316b0d4842d35c5771fe11",
+    "file": "model.safetensors",
+    "sha256": "45172f209c9583c40538afc26b60a07033e6fcc2e8c30228338e6b2e932e7941"
+  },
+  "dino_7b16": {
+    "repo": "timm/vit_7b_patch16_dinov3.lvd1689m",
+    "revision": "b40f6c827cb02b13c7a23a76cf598489bb0f94e5",
+    "file": "model.safetensors",
+    "sha256": "467c8d1d13fff6a2486dbd5fad1a47a1343fa68d4aa528dec373c441724fab56"
+  }
+}
