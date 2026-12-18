@@ -124,6 +124,7 @@ python fit_gcm.py subsample --source gpt4o-noisy --replot-only
 | --- | --- | --- | --- |
 | **Figure 1** (`fig:schematic`) | Conceptual pipeline & example rock-pair ratings | Static diagram | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/1A.pdf`, `1B.pdf` |
 | **Figures 2, 3, A1–A3 and A7, Table A7** | Category and item correlations, model size, rating distributions, scatterplots and layer profiles | [`python -m rock_layers`](rock_layers/README.md) | `output/rock_layers/figures/`, `scores.csv`, `layer_summary.csv` |
+| **Category-level noise ceiling** | Pearson correlation ceiling for the 465 category pairs, estimated from 1,000 participant splits | `python -m rocklib.category_ceiling --out output/rock_layers` | `category_ceiling.csv`, `category_ceiling_splits.csv` |
 | **Tables 1, 2 and A4, additional rows** | DINOv3 and ViT-H/14 block 17 axis correlations and GCM fits | `python -m rock_layers` | `output/rock_layers/axes.csv`, `output/rock_layers/fits.csv` |
 | **Figure 4** (`fig:vlm_category_scatter_grid`) | Category-level scatter grid | Notebooks: `make_plots.ipynb`, `encourage_middle_plots.ipynb` | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/` |
 | **Figure 5** (`fig:gpt4o_procrustes_dims`) | 8D ML-MDS Procrustes alignment: GPT-4o (encourage middle) vs. Human 8D ML-MDS (7-norm-dim rotated), rock-thumbnail scatter panels | `python make_mds_correlation_plots.py` | `Figures/ml_gpt4o360_encourage_8d_onto_human_ml_norm7-dim{1..8}.png` |
