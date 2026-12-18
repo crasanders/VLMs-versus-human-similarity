@@ -2,7 +2,9 @@
 
 Exact commands to reproduce the data collection, MDS/Procrustes analyses, GCM fits, figures, and tables reported in *Vision-language models learn the geometry of human perceptual space*.
 
-> All commands assume the repository root as the working directory and Python 3.10+ with `requirements.txt` installed.
+> Run commands from the repository root. Use Python 3.10+ with `requirements.txt` unless a section specifies its own environment.
+
+For the [DINOv3 and layer-wise comparisons](rock_layers/README.md), use the Python 3.12 environment described there. The similarity analyses, figures, ML-MDS and GCM fits can all be reproduced on CPU from the included data.
 
 ---
 
@@ -121,8 +123,9 @@ python fit_gcm.py subsample --source gpt4o-noisy --replot-only
 | Manuscript Item | Description | Command / Source | Primary Output(s) |
 | --- | --- | --- | --- |
 | **Figure 1** (`fig:schematic`) | Conceptual pipeline & example rock-pair ratings | Static diagram | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/1A.pdf`, `1B.pdf` |
-| **Figures 2, 3 & A2** (`fig:category_level_bars`, `fig:size_vs_corr_scatter`, `fig:individual_bars`) | Category-level (465 upper-triangular+diagonal pairs) & item-level Pearson $r$ barplots + model size (total parameters across all families, matching Table A6) vs. category-level $r$ scatter (recomputes 6 VLM/argmax-int bars from CSVs; 16 smaller-VLM/CLIP/classifier bars read from precomputed constants) | `python make_category_correlation_barplot.py` | `Figures/category_level_correlations_barplot.png`, `Figures/size_vs_correlation_scatter.pdf`, `Figures/item_level_correlations_barplot_v2.pdf` |
-| **Figures 4, A1 & A3** (`fig:vlm_category_scatter_grid`, `fig:rating_histograms`, `fig:vlm_individual_scatter`) | Category-level & item-level scatter grids, rating histograms | Notebooks: `make_plots.ipynb`, `encourage_middle_plots.ipynb` | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/` |
+| **Figures 2, 3, A1–A3 and A7, Table A7** | Category and item correlations, model size, rating distributions, scatterplots and layer profiles | [`python -m rock_layers`](rock_layers/README.md) | `output/rock_layers/figures/`, `scores.csv`, `layer_summary.csv` |
+| **Tables 1, 2 and A4, additional rows** | DINOv3 and ViT-H/14 block 17 axis correlations and GCM fits | `python -m rock_layers` | `output/rock_layers/axes.csv`, `output/rock_layers/fits.csv` |
+| **Figure 4** (`fig:vlm_category_scatter_grid`) | Category-level scatter grid | Notebooks: `make_plots.ipynb`, `encourage_middle_plots.ipynb` | `Vision_language_models_learn_the__geometry_of_human_perceptual_space/Figures/` |
 | **Figure 5** (`fig:gpt4o_procrustes_dims`) | 8D ML-MDS Procrustes alignment: GPT-4o (encourage middle) vs. Human 8D ML-MDS (7-norm-dim rotated), rock-thumbnail scatter panels | `python make_mds_correlation_plots.py` | `Figures/ml_gpt4o360_encourage_8d_onto_human_ml_norm7-dim{1..8}.png` |
 | **Table 1** (`tab:procrustes_8d_all`) | Per-dimension Pearson $r$ (D1–D8 + Mean) across all models' 8D ML-MDS spaces aligned onto Human 8D ML-MDS, plus self-rotated GPT-4o rows (zero human calibration) | `python fit_gcm.py table2 --mds-method ml` | `output/gpt4o_dimension_ratings/self_rotated_vs_human_mds.csv`, `main.tex` |
 | **Table 2 & Table A4** (`tab:gcm_fits`, `tab:gcm_params`) | Core ($P=3$, $w_m=1/8$) & Weighted 8D ($P=10$, $\sum w_m=1$) GCM fits + full fitted parameters ($c, \gamma, \varepsilon, w_1\text{--}w_8$) on 7-normative-dimension-rotated (or GPT-4o-7 self-rotated) 8D ML-MDS | `python fit_gcm.py table2 --mds-method ml` | `output/human_mds_subsampling/gcm/table2_ml_gcm_fits.csv` |
