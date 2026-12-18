@@ -26,6 +26,7 @@ Files are written to `output/rock_layers/` unless `--out` is specified.
 | Analysis | Files |
 |---|---|
 | Final correlations, Figures 2 and 3 | `scores.csv` (rows with `layer=final`), `figures/category_correlations.pdf`, `figures/size_vs_correlation.pdf` |
+| Category-level noise ceiling, Figure 2 | `category_ceiling.csv`, `category_ceiling_splits.csv` |
 | Item ratings, Figures A1–A3 | `figures/rating_histograms.pdf`, `figures/item_correlations.pdf`, `figures/item_scatter.pdf` |
 | Layer profiles, Figure A7 | `scores.csv`, `figures/layer_alignment.pdf` |
 | Final and peak correlations and held-out gains, Table A7 | `layer_summary.csv`, `image_disjoint_summary.csv` |
@@ -46,6 +47,14 @@ Blocks are numbered from one. ResNet features are spatial means. Transformer fea
 For each of 20 splits (seed 87413), each category contributes six images to each half. We select a layer on one half and evaluate it on the other, then reverse the halves. Pairs spanning halves are excluded. Category and item selections are independent. The gain is the mean difference from the same encoder's final output on the test half.
 
 In `image_disjoint_selection.csv` and `image_disjoint_summary.csv`, `comparison` names a model or a family (`vision_classifier`, `clip`, `dinov3`, `vlm`). For each family, we select a model and layer together and compare them with the best final output selected on the same training half. The fixed GPT-4o comparison is in the `gpt4o_encourage` rows.
+
+## Category-level noise ceiling
+
+For Figure 2, we split the 253 participants into groups of 126 and 127, computed the 465 category means separately in each group and correlated them. Each distinct image pair contributes once to its category mean within each group. Over 1,000 random splits (seed 20261218), the mean correlation was 0.953. The Spearman–Brown estimate of full-sample reliability was 0.976. Its square root gives the estimated ceiling for Pearson correlation, 0.988 ([van Bree et al., 2026](https://doi.org/10.1371/journal.pcbi.1014999)). This extrapolation is approximate because the groups can cover different image pairs.
+
+The split-half correlation in [`reliability.ipynb`](../reliability.ipynb) is 0.957. That notebook averages all ratings within each category pair, so an image pair rated three times gets three times the weight of a pair rated once. Here both pairs have equal weight, as in Figure 2.
+
+To run just this analysis, use `python -m rocklib.category_ceiling --out output/rock_layers`.
 
 ## Categorization
 

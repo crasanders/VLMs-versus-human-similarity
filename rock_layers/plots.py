@@ -43,7 +43,7 @@ def _family_key(fig, markers=False):
                fontsize=11 if markers else 10, handlelength=1.6)
 
 
-def _bars(data, col, path):
+def _bars(data, col, path, *, ceiling=None):
     data = data.sort_values(col)
     fig = Figure(figsize=(7.5, 6.65))
     ax = fig.subplots()
@@ -54,6 +54,11 @@ def _bars(data, col, path):
     ax.set_ylim(len(y) - 0.4, -0.6)
     ax.bar_label(ax.containers[0], fmt="%.3f", padding=4, fontsize=8.7)
     ax.set_xlim(0, 1 if col == "category_r" else 0.52)
+    if ceiling is not None:
+        ax.axvline(ceiling, color=_EDGE, linestyle="--", linewidth=1.1)
+        ax.annotate(f"Estimated noise ceiling ({ceiling:.3f})", (ceiling, 0.5),
+                    xycoords=("data", "axes fraction"), xytext=(-4, 0), textcoords="offset points",
+                    rotation=90, ha="right", va="center", fontsize=9, color=_EDGE)
     level = "Category" if col == "category_r" else "Item"
     ax.set_xlabel(f"{level}-level Pearson $r$ with human similarities")
     ax.grid(axis="x", color="0.88", linewidth=0.6)
@@ -271,7 +276,7 @@ def _plot_layers(layers, finals, path):
     fig.savefig(path, bbox_inches="tight")
 
 
-def make_figures(scores: pd.DataFrame, ratings: pd.DataFrame, out: Path) -> None:
+def make_figures(scores: pd.DataFrame, ratings: pd.DataFrame, out: Path, *, category_ceiling=None) -> None:
     """Write six PDFs for Experiment 1 using the complete score and item-pair tables.
 
     The DINOv3 patch mean appears only in the layer profiles. The histograms
@@ -283,7 +288,7 @@ def make_figures(scores: pd.DataFrame, ratings: pd.DataFrame, out: Path) -> None
     observed = ratings.dropna(subset=["human_retained253"])
     out.mkdir(parents=True, exist_ok=True)
     with rc_context({"pdf.fonttype": 42, "font.size": 10, "font.family": "DejaVu Sans"}):
-        _bars(data, "category_r", out / "category_correlations.pdf")
+        _bars(data, "category_r", out / "category_correlations.pdf", ceiling=category_ceiling)
         _size_plot(data, out / "size_vs_correlation.pdf")
         _rating_histograms(observed, out / "rating_histograms.pdf")
         _bars(data, "item_r", out / "item_correlations.pdf")

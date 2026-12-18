@@ -7,6 +7,7 @@ from rocklib import pin_blas_threads
 
 pin_blas_threads()
 
+from rocklib.category_ceiling import estimate_category_ceiling
 from rocklib.loaders import load_rock_table
 from rocklib.pairs import human_means, participant_ratings
 from .behavior import run_behavior
@@ -34,11 +35,13 @@ def main():
     means = model_selection(pools, human, out)
     layer_summary(scores, means, out)
     category_jackknife(pools, human, out)
+    ceiling = estimate_category_ceiling(pairs, ratings, out)["pearson_ceiling"]
+    print(f"Category-level noise ceiling: {ceiling:.3f}", flush=True)
     refit = args.refit or args.cache is not None
     print("Fitting ML-MDS and GCMs" if refit else "Fitting GCMs", flush=True)
     run_behavior(pools, ids, out, refit=refit)
     print("Drawing similarity figures", flush=True)
-    make_figures(scores, judgments, out / "figures")
+    make_figures(scores, judgments, out / "figures", category_ceiling=ceiling)
     print(f"Results saved in {out}")
 
 
