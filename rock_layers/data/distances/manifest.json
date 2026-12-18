@@ -1,0 +1,89 @@
+{
+  "image_sha256": "bede4b475f01652ecab80717aba1024c83f111eadc5c25c20667a5ec56f5a0d7",
+  "models": {
+    "tv_rn50": {
+      "checkpoint": "ResNet50_Weights.IMAGENET1K_V1",
+      "preprocessing": "ImageClassification(\n    crop_size=[224]\n    resize_size=[256]\n    mean=[0.485, 0.456, 0.406]\n    std=[0.229, 0.224, 0.225]\n    interpolation=InterpolationMode.BILINEAR\n)",
+      "readout": "Global average of last ResNet residual block, before classifier.",
+      "sha256": "c762b39bcd9f9bf08585df1682b6dc76cb773ed5c670aa118bbcc44c0784b553"
+    },
+    "tv_rn101": {
+      "checkpoint": "ResNet101_Weights.IMAGENET1K_V1",
+      "preprocessing": "ImageClassification(\n    crop_size=[224]\n    resize_size=[256]\n    mean=[0.485, 0.456, 0.406]\n    std=[0.229, 0.224, 0.225]\n    interpolation=InterpolationMode.BILINEAR\n)",
+      "readout": "Global average of last ResNet residual block, before classifier.",
+      "sha256": "2d8ee3771894e2283f25fb1de6d82b187e2057f3b7beab68ac029a82f5b7abc4"
+    },
+    "tv_b32": {
+      "checkpoint": "ViT_B_32_Weights.IMAGENET1K_V1",
+      "preprocessing": "ImageClassification(\n    crop_size=[224]\n    resize_size=[256]\n    mean=[0.485, 0.456, 0.406]\n    std=[0.229, 0.224, 0.225]\n    interpolation=InterpolationMode.BILINEAR\n)",
+      "readout": "CLS after encoder LayerNorm, before classifier.",
+      "sha256": "a3e215d5c1a593d9384a36b1e291d75d3327b260385a8c6608b443c371941621"
+    },
+    "tv_l16": {
+      "checkpoint": "ViT_L_16_Weights.IMAGENET1K_V1",
+      "preprocessing": "ImageClassification(\n    crop_size=[224]\n    resize_size=[242]\n    mean=[0.485, 0.456, 0.406]\n    std=[0.229, 0.224, 0.225]\n    interpolation=InterpolationMode.BILINEAR\n)",
+      "readout": "CLS after encoder LayerNorm, before classifier.",
+      "sha256": "f400764e29d0fb46a85870d79975e8d1c6461772463ce05815b39552dce762d8"
+    },
+    "tv_h14": {
+      "checkpoint": "ViT_H_14_Weights.IMAGENET1K_SWAG_E2E_V1",
+      "preprocessing": "ImageClassification(\n    crop_size=[518]\n    resize_size=[518]\n    mean=[0.485, 0.456, 0.406]\n    std=[0.229, 0.224, 0.225]\n    interpolation=InterpolationMode.BICUBIC\n)",
+      "readout": "CLS after encoder LayerNorm, before classifier.",
+      "sha256": "f30505eaecdf79274e353928d1a532b6ef7d384ee6a3c7401680cc83e347fc39"
+    },
+    "clip_rn50": {
+      "checkpoint": "RN50/openai",
+      "preprocessing": "Compose(\n    Resize(size=224, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(224, 224))\n    <function _convert_to_rgb>\n    ToTensor()\n    Normalize(mean=(0.48145466, 0.4578275, 0.40821073), std=(0.26862954, 0.26130258, 0.27577711))\n)",
+      "readout": "OpenCLIP image tower output (pre L2-normalization).",
+      "sha256": "292bee753112f1b4a84f50a6e233f79fd5257fcf11555c7dddb4f44270f2e5ca"
+    },
+    "clip_rn101": {
+      "checkpoint": "RN101/openai",
+      "preprocessing": "Compose(\n    Resize(size=224, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(224, 224))\n    <function _convert_to_rgb>\n    ToTensor()\n    Normalize(mean=(0.48145466, 0.4578275, 0.40821073), std=(0.26862954, 0.26130258, 0.27577711))\n)",
+      "readout": "OpenCLIP image tower output (pre L2-normalization).",
+      "sha256": "440ce440e9f1baaeecc452a0511cb9c05aedd89378fd4ba0c0a550e40c84475e"
+    },
+    "clip_b32": {
+      "checkpoint": "ViT-B-32/openai",
+      "preprocessing": "Compose(\n    Resize(size=224, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(224, 224))\n    <function _convert_to_rgb>\n    ToTensor()\n    Normalize(mean=(0.48145466, 0.4578275, 0.40821073), std=(0.26862954, 0.26130258, 0.27577711))\n)",
+      "readout": "OpenCLIP image tower output (pre L2-normalization).",
+      "sha256": "df98bfc60e4c0a6caa3ff5f4b4364933eeb49cb5ed660f06927594ef549e3d88"
+    },
+    "clip_l14": {
+      "checkpoint": "ViT-L-14/openai",
+      "preprocessing": "Compose(\n    Resize(size=224, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(224, 224))\n    <function _convert_to_rgb>\n    ToTensor()\n    Normalize(mean=(0.48145466, 0.4578275, 0.40821073), std=(0.26862954, 0.26130258, 0.27577711))\n)",
+      "readout": "OpenCLIP image tower output (pre L2-normalization).",
+      "sha256": "9e911b54b16386c53716d25b938be89578bf0fcf9b727a6cdbedd5c62851d33d"
+    },
+    "clip_h14": {
+      "checkpoint": "ViT-H-14-378-quickgelu/dfn5b",
+      "preprocessing": "Compose(\n    Resize(size=(378, 378), interpolation=bicubic, max_size=None, antialias=True)\n    <function _convert_to_rgb>\n    ToTensor()\n    Normalize(mean=(0.48145466, 0.4578275, 0.40821073), std=(0.26862954, 0.26130258, 0.27577711))\n)",
+      "readout": "OpenCLIP image tower output (pre L2-normalization).",
+      "sha256": "fd38b50c73c9d27f3452cfd5b41df2fe54a06311d6985da553eb4371b8233eb9"
+    },
+    "clip_eva": {
+      "checkpoint": "EVA02-E-14-plus/laion2b_s9b_b144k",
+      "preprocessing": "Compose(\n    Resize(size=224, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(224, 224))\n    <function _convert_to_rgb>\n    ToTensor()\n    Normalize(mean=(0.48145466, 0.4578275, 0.40821073), std=(0.26862954, 0.26130258, 0.27577711))\n)",
+      "readout": "OpenCLIP image tower output (pre L2-normalization).",
+      "sha256": "89554eeb0a5284ac7e5f9f7d3d9fa328a45d047bf7358d9b37e5655f649b6f7d"
+    },
+    "dino_l16": {
+      "checkpoint": "timm/vit_large_patch16_dinov3.lvd1689m",
+      "preprocessing": "Compose(\n    Resize(size=256, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(256, 256))\n    MaybeToTensor()\n    Normalize(mean=tensor([0.4850, 0.4560, 0.4060]), std=tensor([0.2290, 0.2240, 0.2250]))\n)",
+      "readout": "CLS token after final LayerNorm (Meta x_norm_clstoken); registers and patches excluded.",
+      "sha256": "54665ac34a073074ae9b8a239190e26cf1dee06079204d4c374f87d85b76f22f"
+    },
+    "dino_l16_patch": {
+      "checkpoint": "timm/vit_large_patch16_dinov3.lvd1689m",
+      "preprocessing": "Compose(\n    Resize(size=256, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(256, 256))\n    MaybeToTensor()\n    Normalize(mean=tensor([0.4850, 0.4560, 0.4060]), std=tensor([0.2290, 0.2240, 0.2250]))\n)",
+      "readout": "Mean of patch tokens after final LayerNorm; CLS and registers excluded.",
+      "sha256": "c1652c7e8077b61b70cc4417b8f9a3a9cbc6a369f0f3e099dcfaa7a85efcfdb5"
+    },
+    "dino_7b16": {
+      "checkpoint": "timm/vit_7b_patch16_dinov3.lvd1689m",
+      "preprocessing": "Compose(\n    Resize(size=256, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(256, 256))\n    MaybeToTensor()\n    Normalize(mean=tensor([0.4850, 0.4560, 0.4060]), std=tensor([0.2290, 0.2240, 0.2250]))\n)",
+      "readout": "CLS token after final LayerNorm (Meta x_norm_clstoken); registers and patches excluded.",
+      "sha256": "440d1bdcdbe4274f640ea8714c86170474652a233d3e2c0211c4ca763b2b37c1"
+    }
+  }
+}
